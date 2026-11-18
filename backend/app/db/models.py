@@ -22,7 +22,7 @@ class Regulation(Base):
     id = Column(String(64), primary_key=True, index=True)
     name = Column(String(255), nullable=False)
     jurisdiction = Column(String(64), nullable=False, default="India")
-    version = Column(String(32), nullable=False, default="1.0")
+    version = Column(String(128), nullable=False, default="1.0")
     effective_date = Column(String(64), nullable=True)
     official_source_url = Column(Text, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
@@ -37,7 +37,7 @@ class RegulatoryRequirement(Base):
     regulation_id = Column(String(64), ForeignKey("regulations.id"), nullable=False)
     title = Column(String(255), nullable=False)
     requirement_text = Column(Text, nullable=False)
-    version = Column(String(32), nullable=False, default="1.0")
+    version = Column(String(128), nullable=False, default="1.0")
     mandatory = Column(Boolean, nullable=False, default=True)
     applicability_conditions = Column(JSON, nullable=False, default=dict) # Dict of conditions
     status = Column(String(32), nullable=False, default="APPROVED") # DRAFT, APPROVED, DEPRECATED

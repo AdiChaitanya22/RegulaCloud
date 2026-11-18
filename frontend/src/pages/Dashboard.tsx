@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react'
+import { Link } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import {
   Activity,
@@ -21,25 +22,23 @@ import { complianceService } from '../services/complianceService'
 import { useProject } from '../context/ProjectContext'
 
 export function DashboardPage() {
-  const [stats, setStats] = useState<any>({
-    complianceScore: 95,
-    securityFindings: 0,
-    activeProjects: 2,
-    monitoredControls: 6,
-    deploymentsTotal: 1,
-    deploymentsSuccess: 1,
-    deploymentsBlocked: 0,
-    policyViolations: 0,
-    recentActivities: []
-  })
+  const [stats, setStats] = useState<any | null>(null)
+  const [isLoading, setIsLoading] = useState(true)
   const [isScanning, setIsScanning] = useState(false)
   const [scanMessage, setScanMessage] = useState<string | null>(null)
   const { activeProject } = useProject()
 
   const loadStats = async () => {
-    const res = await request<any>('/dashboard/stats')
-    if (res.data) {
-      setStats(res.data)
+    setIsLoading(true)
+    try {
+      const res = await request<any>('/dashboard/stats')
+      if (res.data) {
+        setStats(res.data)
+      }
+    } catch (e) {
+      console.error('Failed to load dashboard stats', e)
+    } finally {
+      setIsLoading(false)
     }
   }
 
@@ -80,13 +79,13 @@ export function DashboardPage() {
             <RefreshCw size={16} className={`text-primary ${isScanning ? 'animate-spin' : ''}`} />
             {isScanning ? 'Scanning...' : 'Trigger Scan'}
           </button>
-          <a
-            href="/compliance"
+          <Link
+            to="/compliance"
             className="inline-flex items-center gap-2 rounded-xl border border-[#1C2633] bg-[#111720] px-4 py-2.5 text-sm font-semibold text-slate-200 hover:bg-[#1C2633] transition"
           >
             <TrendingUp size={16} className="text-primary" />
             Compliance Matrix
-          </a>
+          </Link>
         </div>
       </div>
 
@@ -101,59 +100,106 @@ export function DashboardPage() {
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-5">
         <StatCard
           label="Compliance Score"
-          value={<AnimatedCounter value={Math.round(stats.complianceScore)} suffix="%" />}
-          trend={`${stats.activeProjects} Active Projects`}
+          value={isLoading || !stats ? "—" : <AnimatedCounter value={Math.round(stats.complianceScore)} suffix="%" />}
+          trend={isLoading || !stats ? "Loading..." : `${stats.activeProjects} Active Projects`}
           icon={<ShieldCheck size={16} />}
         />
         <StatCard
           label="Security Findings"
-          value={<AnimatedCounter value={stats.securityFindings} />}
-          trend={`${stats.criticalFindings || 0} Critical / High`}
+          value={isLoading || !stats ? "—" : <AnimatedCounter value={stats.securityFindings} />}
+          trend={isLoading || !stats ? "Loading..." : `${stats.criticalFindings || 0} Critical / High`}
           icon={<ShieldAlert size={16} />}
         />
         <StatCard
           label="Active Controls"
-          value={<AnimatedCounter value={stats.monitoredControls} />}
-          trend="Real OPA Policies"
+          value={isLoading || !stats ? "—" : <AnimatedCounter value={stats.monitoredControls} />}
+          trend="Active Technical Controls"
           icon={<Activity size={16} />}
         />
         <StatCard
           label="Total Deployments"
-          value={<AnimatedCounter value={stats.deploymentsTotal} />}
-          trend={`${stats.deploymentsSuccess} Success / ${stats.deploymentsBlocked} Blocked`}
+          value={isLoading || !stats ? "—" : <AnimatedCounter value={stats.deploymentsTotal} />}
+          trend={isLoading || !stats ? "Loading..." : `${stats.deploymentsSuccess} Success / ${stats.deploymentsBlocked} Blocked`}
           icon={<CheckCircle2 size={16} />}
         />
         <StatCard
           label="Resource Coverage"
-          value={<span>{stats.unsupportedResources === 0 ? "100%" : "Partial"}</span>}
-          trend={`${stats.unsupportedResources || 0} Unsupported`}
+          value={isLoading || !stats ? "—" : <span>{stats.unsupportedResources === 0 ? "100%" : "Partial"}</span>}
+          trend={isLoading || !stats ? "Loading..." : `${stats.unsupportedResources || 0} Unsupported`}
           icon={<Activity size={16} />}
         />
       </div>
+
+      {/* Active Project Status Banner (Requirement 14 & 17) */}
+      {activeProject ? (
+        <Card className="p-4 border border-[#1C2633] bg-[#0B0F14] rounded-2xl flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <div className="p-2.5 rounded-xl bg-primary/10 border border-primary/20 text-primary">
+              <ShieldCheck size={20} />
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <span className="text-xs uppercase tracking-wider text-slate-500 font-bold">Active Project Context</span>
+                <span className="rounded px-2 py-0.5 text-[10px] font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+                  {activeProject.status || 'Active'}
+                </span>
+              </div>
+              <div className="text-base font-bold text-white mt-0.5">{activeProject.name}</div>
+              <div className="text-xs text-slate-400 font-mono mt-0.5">
+                Target: {activeProject.cloudProvider} ({activeProject.region}) • Jurisdiction: India (DPDPA 2023 / CERT-In)
+              </div>
+            </div>
+          </div>
+          <div className="flex items-center gap-4">
+            <div className="text-right">
+              <div className="text-xs text-slate-500 font-semibold">Project Score</div>
+              <div className="text-xl font-bold text-white font-mono">{activeProject.complianceScore}%</div>
+            </div>
+            <Link
+              to="/projects"
+              className="rounded-xl border border-[#1C2633] bg-[#111720] px-3.5 py-2 text-xs font-semibold text-slate-300 hover:text-white hover:bg-[#1C2633] transition"
+            >
+              Change Project
+            </Link>
+          </div>
+        </Card>
+      ) : (
+        <div className="rounded-2xl border border-amber-500/25 bg-amber-500/10 p-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="text-xs text-amber-200">
+            <strong className="text-white">Portfolio View Active:</strong> Showing aggregated metrics across all projects. Select a specific project to inspect its dedicated infrastructure topology and evaluation history.
+          </div>
+          <Link
+            to="/projects"
+            className="rounded-xl bg-amber-500 hover:bg-amber-600 px-4 py-2 text-xs font-bold text-black transition"
+          >
+            Select Active Project
+          </Link>
+        </div>
+      )}
 
       {/* Quick Actions Bar */}
       <Card className="p-4 border border-[#1C2633] bg-[#0B0F14]">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <span className="text-xs font-bold uppercase tracking-wider text-slate-500">Quick Actions</span>
           <div className="flex flex-wrap gap-3">
-            <a
-              href="/deploy"
+            <Link
+              to="/deploy"
               className="inline-flex items-center gap-2 rounded-xl bg-primary/10 border border-primary/20 px-4 py-2 text-xs font-bold text-primary hover:bg-primary/25 transition"
             >
               <FileCode size={14} /> New Deployment
-            </a>
-            <a
-              href="/ai-assistant"
+            </Link>
+            <Link
+              to="/ai-assistant"
               className="inline-flex items-center gap-2 rounded-xl bg-amber-500/10 border border-amber-500/20 px-4 py-2 text-xs font-bold text-amber-500 hover:bg-amber-500/25 transition"
             >
               <Sparkles size={14} /> Ask Assistant
-            </a>
-            <a
-              href="/reports"
+            </Link>
+            <Link
+              to="/reports"
               className="inline-flex items-center gap-2 rounded-xl bg-emerald-500/10 border border-emerald-500/20 px-4 py-2 text-xs font-bold text-emerald-600 hover:bg-emerald-500/25 transition"
             >
               <Download size={14} /> Compile Reports
-            </a>
+            </Link>
           </div>
         </div>
       </Card>
@@ -165,7 +211,7 @@ export function DashboardPage() {
             <h2 className="text-lg font-medium text-white">Compliance Trend</h2>
             <span className="text-xs uppercase tracking-[0.18em] text-emerald-600 font-bold">Average Score</span>
           </div>
-          <ComplianceTrend data={stats.trend} />
+          <ComplianceTrend data={stats?.trend || []} />
         </Card>
 
         <Card className="p-5 border border-[#1C2633] bg-[#0B0F14] rounded-3xl">
@@ -173,7 +219,7 @@ export function DashboardPage() {
             <h2 className="text-lg font-medium text-white">Control Status Distribution</h2>
             <span className="text-xs uppercase tracking-[0.18em] text-slate-500 font-bold">Latest Runs</span>
           </div>
-          <SecuritySeverity data={stats.controlDistribution} />
+          <SecuritySeverity data={stats?.controlDistribution || []} />
         </Card>
       </div>
 

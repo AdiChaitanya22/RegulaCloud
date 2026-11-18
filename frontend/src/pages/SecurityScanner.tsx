@@ -18,7 +18,7 @@ import { useProject } from '../context/ProjectContext'
 import { AlertOctagon } from 'lucide-react'
 
 const scanSteps = [
-  'Initializing checkov scanner...',
+  'Initializing security scanner...',
   'Analyzing Terraform HCL assets...',
   'Evaluating IAM permissions & roles...',
   'Scanning security groups ingress...',
@@ -75,6 +75,21 @@ export function SecurityScannerPage() {
       default:
         return <Badge variant="default">Low</Badge>
     }
+  }
+
+  const getSourceBadge = (source?: string) => {
+    if (source === 'SONARQUBE_LIVE_SERVER') {
+      return (
+        <span className="inline-flex items-center rounded-md border border-cyan-500/20 bg-cyan-500/10 px-2 py-0.5 text-[10px] font-semibold text-cyan-400">
+          SonarQube Server
+        </span>
+      )
+    }
+    return (
+      <span className="inline-flex items-center rounded-md border border-slate-700 bg-slate-800/60 px-2 py-0.5 text-[10px] font-semibold text-slate-300">
+        Local Static Scanner
+      </span>
+    )
   }
 
   const criticalCount = findings.filter((f) => f.severity === 'Critical').length
@@ -227,6 +242,7 @@ export function SecurityScannerPage() {
               <thead className="border-b border-[#1C2633] text-xs uppercase tracking-wider text-slate-500">
                 <tr>
                   <th className="pb-3 pr-4 font-semibold">Severity</th>
+                  <th className="pb-3 pr-4 font-semibold">Engine Source</th>
                   <th className="pb-3 pr-4 font-semibold">Finding</th>
                   <th className="pb-3 pr-4 font-semibold">Resource</th>
                   <th className="pb-3 pr-4 font-semibold font-mono">File / Line</th>
@@ -238,12 +254,13 @@ export function SecurityScannerPage() {
                 {findings.map((finding) => (
                   <tr key={finding.id} className="hover:bg-[#111720]/20 transition group">
                     <td className="py-4 pr-4">{getSeverityBadge(finding.severity)}</td>
+                    <td className="py-4 pr-4">{getSourceBadge(finding.verification_source)}</td>
                     <td className="py-4 pr-4 text-slate-200 font-medium">{finding.title}</td>
                     <td className="py-4 pr-4 font-mono text-slate-350 text-xs">{finding.resource}</td>
                     <td className="py-4 pr-4 font-mono text-slate-400 text-xs">
                       {finding.file}:{finding.line}
                     </td>
-                    <td className="py-4 pr-4 text-slate-400 text-xs font-semibold">{finding.guideline}</td>
+                    <td className="py-4 pr-4 text-slate-400 text-xs font-semibold">{finding.guideline || finding.rule || 'CWE Verification'}</td>
                     <td className="py-4 text-right">
                       <button
                         onClick={() => setSelectedFinding(finding)}
@@ -313,7 +330,15 @@ export function SecurityScannerPage() {
                     </div>
                     <div className="flex justify-between">
                       <span className="text-slate-500">Regulatory standard</span>
-                      <span className="font-semibold text-slate-300">{selectedFinding.guideline}</span>
+                      <span className="font-semibold text-slate-300">{selectedFinding.guideline || selectedFinding.rule || 'CWE Security Standard'}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-slate-500">Scanner Engine</span>
+                      <span className="font-semibold text-slate-300">
+                        {selectedFinding.verification_source === 'SONARQUBE_LIVE_SERVER'
+                          ? 'SonarQube Server (Live REST API)'
+                          : 'Local Static Pattern Scanner (Regex-Based SAST)'}
+                      </span>
                     </div>
                   </div>
 

@@ -17,9 +17,11 @@ import { aiService } from '../services/aiService'
 import { deploymentService } from '../services/deploymentService'
 import { projectService } from '../services/projectService'
 import { useProject } from '../context/ProjectContext'
+import { useAuth } from '../context/AuthContext'
 
 export function DeployPage() {
   const { activeProject } = useProject()
+  const { user } = useAuth()
   const [hclCode, setHclCode] = useState('')
   const [evalResult, setEvalResult] = useState<any | null>(null)
   const [rlRecommendations, setRlRecommendations] = useState<any[] | null>(null)
@@ -96,14 +98,6 @@ export function DeployPage() {
       }
 
       const actionIds = rlRecommendations.map((r: any) => r.action_id).filter(Boolean)
-      
-      console.log('RL Remediation trace:', {
-        handlerEntered: true,
-        projectId: activeProject.id,
-        recommendationCount: rlRecommendations.length,
-        extractedActionIds: actionIds,
-        requestUrl: `/api/v1/projects/${activeProject.id}/remediate`
-      })
 
       if (actionIds.length === 0) {
         setNotification({ type: 'error', message: 'No valid action IDs found in recommendations.' })
@@ -111,8 +105,6 @@ export function DeployPage() {
       }
 
       const result = await projectService.applyRemediations(activeProject.id, actionIds)
-      
-      console.log('RL Remediation API response:', result)
 
       if (result.success && result.hcl_code) {
         setHclCode(result.hcl_code)
@@ -148,6 +140,16 @@ export function DeployPage() {
 
   const handleApplyDeployment = async () => {
     if (!evalResult || !evalResult.deployment_allowed || isDeploying) return
+
+    // Explicit check for non-admin USER before proceeding
+    if (user && user.role !== 'ADMIN') {
+      setNotification({
+        type: 'error',
+        message: 'Administrator approval is required to apply this deployment.',
+      })
+      return
+    }
+
     setIsDeploying(true)
 
     try {
@@ -163,7 +165,10 @@ export function DeployPage() {
         const applyRes = await deploymentService.applyDeployment(planRes.id)
         if (applyRes) {
           setDeploySuccess(true)
-          setNotification({ type: 'success', message: 'Deployment authorized and applied successfully.' })
+          setNotification({
+            type: 'success',
+            message: 'Deployment gate approved — simulated provisioning completed.',
+          })
         } else {
           setNotification({ type: 'error', message: 'Deployment authorization rejected by server.' })
         }
@@ -176,7 +181,7 @@ export function DeployPage() {
       if (status === 403) {
         setNotification({
           type: 'error',
-          message: 'Authorization denied. Deployment Apply requires ADMIN role. Your account does not have this permission.',
+          message: 'Administrator approval is required to apply this deployment.',
         })
       } else if (status === 401) {
         setNotification({
@@ -247,17 +252,17 @@ export function DeployPage() {
           {
             name: '3. Compliance Gate',
             status: isBlocked ? 'failed' : 'complete',
-            label: isBlocked ? 'DEPLOYMENT BLOCKED' : 'PASS (100%)',
+            label: isBlocked ? 'BLOCKED: Compliance requirements not satisfied' : 'PASS (100% Compliant)',
           },
           {
             name: '4. Administrator Sign',
             status: deploySuccess ? 'complete' : isBlocked ? 'disabled' : 'running',
-            label: isBlocked ? 'Action Prohibited' : deploySuccess ? 'Signed & Authorized' : 'Ready to Authorize',
+            label: isBlocked ? 'Action Prohibited' : deploySuccess ? 'SUCCESS: Authorized simulated deployment completed' : 'AWAITING_APPROVAL: Administrator authorization required',
           },
           {
             name: '5. AWS Cloud Rollout',
             status: deploySuccess ? 'complete' : isBlocked ? 'disabled' : 'pending',
-            label: deploySuccess ? 'Active (ap-south-1)' : isBlocked ? 'Gated' : 'Awaiting Apply',
+            label: deploySuccess ? 'Simulated Active (ap-south-1)' : isBlocked ? 'Gated' : 'Awaiting Simulated Apply',
           },
         ].map((stg, i) => (
           <div
@@ -310,10 +315,10 @@ export function DeployPage() {
               <CheckCircle2 size={28} />
             </div>
             <div className="space-y-1">
-              <span className="text-xs font-black uppercase tracking-widest text-emerald-400">AWS Cloud Rollout Successful</span>
-              <h2 className="text-xl font-bold text-white tracking-tight">Infrastructure Successfully Provisioned in ap-south-1</h2>
+              <span className="text-xs font-black uppercase tracking-widest text-emerald-400">AWS Simulated Rollout Successful</span>
+              <h2 className="text-xl font-bold text-white tracking-tight">Deployment gate approved — simulated provisioning completed.</h2>
               <p className="text-xs text-emerald-200 leading-relaxed">
-                Deterministic compliance verified at 100%. SHA-256 evidence hash logged into cryptographic audit ledger. Continuous post-deployment drift detection is active.
+                Deterministic compliance verified at 100%. SHA-256 evidence hash logged into cryptographic audit ledger. Note: AWS provisioning is <strong className="text-white">100% SIMULATED</strong> (zero mutating AWS cloud API calls).
                 {activeDeploymentId && <span className="block mt-1 font-mono text-[11px] text-emerald-300">Deployment Plan ID: {activeDeploymentId}</span>}
               </p>
             </div>
@@ -326,7 +331,7 @@ export function DeployPage() {
               <ShieldCheck size={26} className="text-emerald-600" />
               <div>
                 <h3 className="text-sm font-bold text-white">Deterministic Compliance Gate: PASSED</h3>
-                <p className="text-xs text-slate-300">All mandatory DPDPA & CERT-In guardrails satisfied. Ready for authorized deployment.</p>
+                <p className="text-xs text-slate-300">AWAITING_APPROVAL: Compliance gate passed; administrator authorization required for simulated rollout.</p>
               </div>
             </div>
             <button
@@ -334,7 +339,7 @@ export function DeployPage() {
               disabled={isDeploying}
               className="rounded-xl bg-emerald-500 hover:bg-emerald-600 px-6 py-3 text-xs font-bold text-white transition shadow-lg flex items-center gap-2"
             >
-              <CloudLightning size={16} /> {isDeploying ? 'Applying to AWS...' : 'Authorize & Apply to AWS'}
+              <CloudLightning size={16} /> {isDeploying ? 'Applying Simulated Rollout...' : 'Authorize & Apply (Simulated Rollout)'}
             </button>
           </div>
         </div>

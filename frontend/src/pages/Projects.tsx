@@ -432,7 +432,7 @@ export function ProjectsPage() {
                     <ShieldCheck size={24} className="text-primary" />
                     <div>
                       <span className="text-xs font-semibold text-slate-300">Continuous Compliance</span>
-                      <span className="block text-[10px] text-slate-500 mt-0.5">Scanned against 184 OPA rules</span>
+                      <span className="block text-[10px] text-slate-500 mt-0.5">Scanned against statutory OPA policies</span>
                     </div>
                   </div>
                   <span className="text-3xl font-black text-white tracking-tight">{selectedProject.complianceScore}%</span>

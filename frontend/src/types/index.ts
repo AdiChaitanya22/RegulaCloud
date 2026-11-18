@@ -38,7 +38,7 @@ export interface Deployment {
 export interface ComplianceFramework {
   name: string
   score: number
-  status: 'Compliant' | 'Review Required'
+  status: 'Compliant' | 'Review Required' | 'Non-Compliant' | 'Not Applicable'
 }
 
 export interface ComplianceResult {
@@ -58,8 +58,11 @@ export interface SecurityFinding {
   resource: string
   file: string
   line: number
-  guideline: string
-  remediation: string
+  guideline?: string
+  remediation?: string
+  rule?: string
+  cwe?: string
+  verification_source?: string
 }
 
 export interface Policy {
@@ -95,6 +98,7 @@ export interface Report {
   grade: string
   score: string
   desc: string
+  evidence_hash?: string
   isGenerating?: boolean
 }
 

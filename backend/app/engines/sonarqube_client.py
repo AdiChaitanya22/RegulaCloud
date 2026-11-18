@@ -8,7 +8,7 @@ class SonarQubeClient:
     """
     Client for collecting empirical application security evidence from SonarQube.
     If a live SonarQube instance is reachable, queries the REST API.
-    Otherwise, executes real static code AST/pattern scanning directly on source files in test_apps/
+    Otherwise, executes a local regex/pattern-based static code scanner directly on source files in test_apps/
     to detect real CWE flaws with accurate line numbers.
     """
 

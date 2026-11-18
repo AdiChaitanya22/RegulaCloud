@@ -85,8 +85,14 @@ export function AIAssistantPage() {
         }
         setMessages((prev) => [...prev, aiMsg])
       }
-    } catch (e) {
+    } catch (e: any) {
       console.error('Chat error', e)
+      const errorMsg: ChatMessage = {
+        sender: 'ai',
+        text: 'Advisory notice: Unable to contact the AI Copilot service. Please ensure the backend API is reachable and LLM credentials are configured. The deterministic compliance engine remains the sole authority.',
+        disclaimer: 'Deterministic evaluation engine remains authoritative.',
+      }
+      setMessages((prev) => [...prev, errorMsg])
     } finally {
       setIsTyping(false)
     }

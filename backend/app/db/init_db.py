@@ -16,6 +16,11 @@ from backend.app.db.models import (
 SEED_DIR = os.path.join(os.path.dirname(__file__), "seeds")
 
 def init_database():
+    if os.getenv("RESET_DB", "false").lower() == "true":
+        print("[WARNING] RESET_DB=true - dropping existing database schema...")
+        Base.metadata.drop_all(bind=engine)
+        print("[INFO] Existing schema dropped successfully.")
+
     Base.metadata.create_all(bind=engine)
     db: Session = SessionLocal()
     try:
@@ -41,6 +46,51 @@ def init_database():
             db.add(admin_user)
             db.add(op_user)
             db.commit()
+
+        # One-time import of historical local audit logs
+        if os.getenv("IMPORT_OLD_AUDITS", "false").lower() == "true":
+            old_audits_path = os.path.join(SEED_DIR, "old_audit_logs.json")
+
+            if os.path.exists(old_audits_path):
+                print("[INFO] Importing historical audit logs...")
+
+                with open(old_audits_path, "r") as f:
+                    old_logs = json.load(f)
+
+                imported = 0
+                skipped = 0
+
+                for entry in old_logs:
+                    existing = db.query(AuditLog).filter(
+                        AuditLog.current_hash == entry["current_hash"]
+                    ).first()
+
+                    if existing:
+                        skipped += 1
+                        continue
+
+                    details = entry.get("details")
+                    if isinstance(details, str):
+                        try:
+                            details = json.loads(details)
+                        except json.JSONDecodeError:
+                            details = {"raw": details}
+
+                    db.add(AuditLog(
+                        actor=entry["actor"],
+                        action=entry["action"],
+                        resource_type=entry["resource_type"],
+                        resource_id=entry.get("resource_id"),
+                        severity=entry["severity"],
+                        details=details,
+                        previous_hash=entry.get("previous_hash"),
+                        current_hash=entry["current_hash"],
+                        timestamp=entry.get("timestamp")
+                    ))
+                    imported += 1
+
+                db.commit()
+                print(f"[SUCCESS] Historical audit import complete: {imported} imported, {skipped} skipped.")
 
         # Check if regulations already seeded
         if db.query(Regulation).count() == 0:

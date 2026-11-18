@@ -16,6 +16,7 @@ import {
 import { Card } from '../components/ui/card'
 import { Badge } from '../components/ui/badge'
 import { deploymentService } from '../services/deploymentService'
+import { request } from '../services/api'
 import type { Deployment, DeploymentStage } from '../types'
 
 const requiredStages = [
@@ -23,8 +24,8 @@ const requiredStages = [
   { key: 'ANALYZING', name: 'AI Requirement Review', desc: 'Scanning parameters for regulatory compliance.' },
   { key: 'GENERATING', name: 'Terraform Synthesis', desc: 'Generating plan structure files.' },
   { key: 'VALIDATING', name: 'Syntax Validation', desc: 'Running tf lint and validation checks.' },
-  { key: 'POLICY_CHECK', name: 'OPA Policy Check', desc: 'Evaluating 184 guardrail checks.' },
-  { key: 'SECURITY_SCAN', name: 'Checkov Security Scan', desc: 'Scanning for IAM leaks and open groups.' },
+  { key: 'POLICY_CHECK', name: 'OPA Policy Evaluation', desc: 'Evaluating mapped statutory OPA compliance controls.' },
+  { key: 'SECURITY_SCAN', name: 'Application Security Scan', desc: 'SonarQube & static code security vulnerability inspection.' },
   { key: 'AWAITING_APPROVAL', name: 'Awaiting Approval', desc: 'Pending Security Lead manual verification.' },
   { key: 'DEPLOYING', name: 'Cloud Rollout', desc: 'Provisioning active network nodes.' },
   { key: 'SUCCESS', name: 'Deployment Success', desc: 'All assets active and verified compliant.' },
@@ -34,6 +35,46 @@ export function DeploymentsPage() {
   const [deployments, setDeployments] = useState<Deployment[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [selectedDep, setSelectedDep] = useState<Deployment | null>(null)
+  const [depResources, setDepResources] = useState<any[] | null>(null)
+  const [loadingResources, setLoadingResources] = useState(false)
+  const [resourceError, setResourceError] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (!selectedDep) {
+      setDepResources(null)
+      setResourceError(null)
+      return
+    }
+    const projId = selectedDep.projectId || (selectedDep as any).project_id
+    if (!projId) {
+      setDepResources([])
+      return
+    }
+    let active = true
+    setLoadingResources(true)
+    setResourceError(null)
+    request<any>(`/projects/${projId}/infrastructure/topology`)
+      .then((res) => {
+        if (!active) return
+        if (res.data?.resources && Array.isArray(res.data.resources)) {
+          setDepResources(res.data.resources)
+        } else {
+          setDepResources([])
+        }
+      })
+      .catch((err) => {
+        if (!active) return
+        console.error('Failed to load deployment resources', err)
+        setResourceError('Failed to load resource inventory.')
+        setDepResources([])
+      })
+      .finally(() => {
+        if (active) setLoadingResources(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [selectedDep])
 
   useEffect(() => {
     async function load() {
@@ -48,15 +89,15 @@ export function DeploymentsPage() {
   const getStatusBadge = (status: Deployment['status']) => {
     switch (status) {
       case 'SUCCESS':
-        return <Badge variant="success">Success</Badge>
+        return <Badge variant="success" title="Authorized simulated deployment completed">SUCCESS</Badge>
       case 'FAILED':
-        return <Badge variant="error">Failed</Badge>
+        return <Badge variant="error" title="Deployment failed">FAILED</Badge>
       case 'BLOCKED':
-        return <Badge variant="warning">Blocked</Badge>
+        return <Badge variant="warning" title="Compliance requirements not satisfied">BLOCKED</Badge>
       case 'DEPLOYING':
-        return <Badge variant="primary">Deploying</Badge>
+        return <Badge variant="primary" title="Rollout in progress">DEPLOYING</Badge>
       default:
-        return <Badge variant="default">Awaiting</Badge>
+        return <Badge variant="default" title="Compliance gate passed; administrator authorization required">AWAITING_APPROVAL</Badge>
     }
   }
 
@@ -178,6 +219,21 @@ export function DeploymentsPage() {
                   </button>
                 </div>
 
+                {/* Deployment Status Explanation Banner */}
+                <div className="rounded-xl border border-[#1C2633] bg-[#111720] p-3 text-xs flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-slate-400 font-semibold">Deployment Gate Status:</span>
+                  <div className="flex items-center gap-2">
+                    {getStatusBadge(selectedDep.status)}
+                    <span className="text-[11px] text-slate-300">
+                      {selectedDep.status === 'BLOCKED' && 'Compliance requirements not satisfied.'}
+                      {selectedDep.status === 'AWAITING_APPROVAL' && 'Compliance gate passed; administrator authorization required.'}
+                      {selectedDep.status === 'SUCCESS' && 'Authorized simulated deployment completed.'}
+                      {selectedDep.status === 'FAILED' && 'Deployment execution failed.'}
+                      {selectedDep.status === 'DEPLOYING' && 'Simulated rollout in progress.'}
+                    </span>
+                  </div>
+                </div>
+
                 {/* Cloud Metadata Indicators */}
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                   <div className="rounded-xl border border-[#1C2633] bg-[#111720]/40 p-3 text-center">
@@ -202,15 +258,15 @@ export function DeploymentsPage() {
                 <div className="grid grid-cols-3 gap-3">
                   <div className="rounded-xl border border-[#1C2633] bg-[#111720]/20 p-2.5 flex items-center justify-between text-xs">
                     <span className="text-slate-400">Terraform</span>
-                    <span className="font-semibold text-emerald-500">Approved</span>
+                    <span className="font-semibold text-emerald-500">Validated</span>
                   </div>
                   <div className="rounded-xl border border-[#1C2633] bg-[#111720]/20 p-2.5 flex items-center justify-between text-xs">
                     <span className="text-slate-400">OPA Engine</span>
-                    <span className="font-semibold text-emerald-500">Passed</span>
+                    <span className="font-semibold text-emerald-500">Evaluated</span>
                   </div>
                   <div className="rounded-xl border border-[#1C2633] bg-[#111720]/20 p-2.5 flex items-center justify-between text-xs">
-                    <span className="text-slate-400">Checkov</span>
-                    <span className="font-semibold text-emerald-500">0 Alerts</span>
+                    <span className="text-slate-400">Code Security</span>
+                    <span className="font-semibold text-emerald-500">Scanned</span>
                   </div>
                 </div>
 
@@ -267,16 +323,37 @@ export function DeploymentsPage() {
                   <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
                     <Server size={14} className="text-primary" /> Resource Inventory
                   </h3>
-                  <div className="grid gap-2 sm:grid-cols-2">
-                    {['aws_db_instance.postgres', 'aws_s3_bucket.static_assets', 'aws_security_group.ingress'].map((res) => (
-                      <div key={res} className="rounded-xl border border-[#1C2633] bg-[#111720]/30 px-3 py-2 flex items-center justify-between text-xs">
-                        <span className="font-mono text-slate-300">{res}</span>
-                        <span className="rounded-full border border-emerald-500/25 bg-emerald-500/10 px-2 py-0.5 text-[9px] uppercase font-bold text-emerald-600">
-                          Active
-                        </span>
-                      </div>
-                    ))}
-                  </div>
+                  {loadingResources ? (
+                    <div className="py-4 text-xs text-slate-400 flex items-center justify-center gap-2">
+                      <CircleDashed size={14} className="animate-spin text-primary" />
+                      Loading evaluated infrastructure resources...
+                    </div>
+                  ) : resourceError ? (
+                    <div className="py-3 px-3 rounded-xl border border-rose-500/20 bg-rose-500/10 text-xs text-rose-400">
+                      {resourceError}
+                    </div>
+                  ) : depResources && depResources.length > 0 ? (
+                    <div className="grid gap-2 sm:grid-cols-2 max-h-56 overflow-y-auto">
+                      {depResources.map((res: any) => (
+                        <div key={res.address || res.id} className="rounded-xl border border-[#1C2633] bg-[#111720]/30 px-3 py-2 flex items-center justify-between text-xs">
+                          <span className="font-mono text-slate-300 truncate max-w-[180px]" title={res.address}>{res.address}</span>
+                          <span className={`rounded-full border px-2 py-0.5 text-[9px] uppercase font-bold ${
+                            res.compliance_status === 'PASS'
+                              ? 'border-emerald-500/25 bg-emerald-500/10 text-emerald-400'
+                              : res.compliance_status === 'FAIL'
+                                ? 'border-rose-500/25 bg-rose-500/10 text-rose-400'
+                                : 'border-slate-700 bg-slate-800 text-slate-400'
+                          }`}>
+                            {res.compliance_status || 'Active'}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="py-4 text-center text-xs text-slate-500 border border-dashed border-[#1C2633] rounded-xl p-4">
+                      No native plan resources found for this project evaluation.
+                    </div>
+                  )}
                 </div>
               </div>
 

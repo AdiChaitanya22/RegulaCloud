@@ -44,7 +44,7 @@ export function AppShell({ children }: AppShellProps) {
   const [showNotifications, setShowNotifications] = useState(false)
   const [notifications, setNotifications] = useState([
     { id: 'not-1', text: 'Security drift on rds-postgres-01: publicly_accessible set to true', type: 'error', time: '10m ago' },
-    { id: 'not-2', text: 'ISO 27001 ISMS Report completed compilation', type: 'info', time: '1h ago' },
+    { id: 'not-2', text: 'DPDP Act 2023 Statutory Verification Report compiled', type: 'info', time: '1h ago' },
   ])
 
   const clearNotification = (id: string) => {

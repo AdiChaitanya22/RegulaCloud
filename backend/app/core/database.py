@@ -3,7 +3,7 @@ from sqlalchemy.orm import declarative_base, sessionmaker
 from backend.app.core.config import settings
 
 # For SQLite, enable check_same_thread=False
-connect_args = {"check_same_thread": False} if settings.DATABASE_URL.startswith("sqlite") else {}
+connect_args = {"check_same_thread": False, "timeout": 30} if settings.DATABASE_URL.startswith("sqlite") else {}
 
 engine = create_engine(
     settings.DATABASE_URL,

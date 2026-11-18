@@ -48,6 +48,13 @@ export async function request<T>(
     clearTimeout(id)
 
     if (!response.ok) {
+      if (response.status === 401) {
+        localStorage.removeItem('auth_token')
+        if (!endpoint.includes('/auth/login') && !endpoint.includes('/auth/me') && typeof window !== 'undefined') {
+          window.location.href = '/login'
+        }
+      }
+
       const errText = await response.text()
       let parsedError = errText
       try {

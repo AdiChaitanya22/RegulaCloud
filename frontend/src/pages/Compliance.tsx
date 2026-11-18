@@ -294,7 +294,7 @@ export function CompliancePage() {
                           <CheckCircle2 size={13} />
                           {ctrl.verification_source.includes('OPA')
                             ? 'OPA Rego Policy [POL-DPDP-ENC-01]: Verified aws_s3_bucket KMS envelope encryption attached.'
-                            : 'SonarQube AST Scanner: 0 open Critical SQLi / CWE-89 injection vulnerabilities.'}
+                            : 'Static Code Security Scanner: 0 open Critical SQLi / CWE-89 injection vulnerabilities.'}
                         </div>
                         <div className="text-slate-400 text-[10px]">
                           Deterministic Gate: <span className="text-white font-bold">PASS</span> | Legal Status: <span className="text-amber-400">Technical mapping pending authorized human/legal review</span>
@@ -318,7 +318,13 @@ export function CompliancePage() {
             <Card key={fw.name} className="p-5 border border-[#1C2633] bg-[#0B0F14] space-y-4">
               <div className="flex items-center justify-between">
                 <h3 className="text-base font-semibold text-white">{fw.name}</h3>
-                <span className="rounded-full bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 text-[10px] font-bold text-emerald-600">
+                <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                  fw.status === 'Compliant'
+                    ? 'bg-emerald-500/10 border border-emerald-500/20 text-emerald-400'
+                    : fw.status === 'Non-Compliant'
+                    ? 'bg-rose-500/10 border border-rose-500/20 text-rose-400'
+                    : 'bg-amber-500/10 border border-amber-500/20 text-amber-400'
+                }`}>
                   {fw.status}
                 </span>
               </div>

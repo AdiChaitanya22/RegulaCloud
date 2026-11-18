@@ -78,9 +78,9 @@ export function PoliciesPage() {
       {/* KPI Stats Grid */}
       <div className="grid gap-4 md:grid-cols-3">
         {[
-          { label: 'Policies catalogued', value: '28', icon: FileCheck2 },
-          { label: 'Enforced guardrails', value: '184', icon: ShieldCheck },
-          { label: 'Active scan coverage', value: '99.7%', icon: CheckCircle2 },
+          { label: 'Technical controls', value: policies.length.toString(), icon: FileCheck2 },
+          { label: 'Passed controls', value: policies.filter((p) => p.status === 'PASS').length.toString(), icon: ShieldCheck },
+          { label: 'Violations / pending', value: policies.filter((p) => p.status !== 'PASS').length.toString(), icon: CheckCircle2 },
         ].map(({ label, value, icon: Icon }) => (
           <Card key={label} className="p-4 border border-[#1C2633] bg-[#0B0F14] rounded-2xl">
             <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-xl border border-[#1C2633] bg-[#111720] text-primary">
@@ -118,8 +118,8 @@ export function PoliciesPage() {
             onChange={(val) => setFrameworkFilter(val)}
             options={[
               { label: 'All Frameworks', value: 'All' },
-              { label: 'SOC 2 Type II', value: 'SOC 2 Type II' },
-              { label: 'ISO 27001', value: 'ISO 27001' },
+              { label: 'India DPDP Act 2023', value: 'India DPDP Act 2023' },
+              { label: 'CERT-In Directions 2022', value: 'CERT-In Directions 2022' },
             ]}
           />
 

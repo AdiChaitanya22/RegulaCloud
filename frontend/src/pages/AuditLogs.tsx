@@ -9,15 +9,22 @@ import {
   Download,
   ChevronLeft,
   ChevronRight,
+  ShieldCheck,
+  ShieldAlert,
+  Loader2,
 } from 'lucide-react'
 import { Card } from '../components/ui/card'
 import { Select } from '../components/ui/select'
-import { auditService } from '../services/auditService'
+import { auditService, type AuditVerifyResult } from '../services/auditService'
 import type { AuditLog } from '../types'
 
 export function AuditLogsPage() {
   const [logs, setLogs] = useState<AuditLog[]>([])
   const [isLoading, setIsLoading] = useState(true)
+
+  // Audit Chain Verification State
+  const [verifyState, setVerifyState] = useState<'IDLE' | 'VERIFYING' | 'VERIFIED' | 'TAMPER_DETECTED' | 'ERROR'>('IDLE')
+  const [verifyResult, setVerifyResult] = useState<AuditVerifyResult | null>(null)
 
   // Filters State
   const [search, setSearch] = useState('')
@@ -75,6 +82,26 @@ export function AuditLogsPage() {
     document.body.removeChild(link)
   }
 
+  const handleVerifyChain = async () => {
+    setVerifyState('VERIFYING')
+    try {
+      const res = await auditService.verifyAuditChain()
+      if (res) {
+        setVerifyResult(res)
+        if (res.valid) {
+          setVerifyState('VERIFIED')
+        } else {
+          setVerifyState('TAMPER_DETECTED')
+        }
+      } else {
+        setVerifyState('ERROR')
+      }
+    } catch (err) {
+      console.error('Audit verification error', err)
+      setVerifyState('ERROR')
+    }
+  }
+
   const getLogStatusIcon = (severity: AuditLog['severity']) => {
     if (severity === 'Critical') {
       return <XCircle size={16} className="text-rose-500 shrink-0" />
@@ -90,16 +117,89 @@ export function AuditLogsPage() {
       {/* Page Header */}
       <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
         <div>
-          <p className="text-sm text-slate-400">System Logs</p>
+          <p className="text-sm text-slate-400">Cryptographic Integrity Ledger</p>
           <h1 className="text-3xl font-semibold tracking-[-0.04em] text-white">Audit logs</h1>
         </div>
-        <button
-          onClick={handleExport}
-          className="inline-flex items-center gap-2 rounded-xl border border-[#1C2633] bg-[#111720] hover:bg-[#1c2633] px-4 py-2.5 text-sm font-semibold text-slate-200 transition self-start"
-        >
-          <Download size={16} className="text-primary" /> Export Logs
-        </button>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            onClick={handleVerifyChain}
+            disabled={verifyState === 'VERIFYING'}
+            className="inline-flex items-center gap-2 rounded-xl bg-primary hover:bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white transition disabled:opacity-50 shadow-lg shadow-blue-500/10"
+          >
+            {verifyState === 'VERIFYING' ? (
+              <>
+                <Loader2 size={16} className="animate-spin" /> Verifying Chain...
+              </>
+            ) : (
+              <>
+                <ShieldCheck size={16} /> Verify Audit Chain
+              </>
+            )}
+          </button>
+          <button
+            onClick={handleExport}
+            className="inline-flex items-center gap-2 rounded-xl border border-[#1C2633] bg-[#111720] hover:bg-[#1c2633] px-4 py-2.5 text-sm font-semibold text-slate-200 transition"
+          >
+            <Download size={16} className="text-primary" /> Export Logs
+          </button>
+        </div>
       </div>
+
+      {/* Verification Status Banner */}
+      <AnimatePresence>
+        {verifyState !== 'IDLE' && (
+          <motion.div
+            initial={{ opacity: 0, y: -10 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -10 }}
+            className={`rounded-2xl border p-4 flex flex-col md:flex-row md:items-center justify-between gap-3 text-sm ${
+              verifyState === 'VERIFIED'
+                ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
+                : verifyState === 'TAMPER_DETECTED'
+                  ? 'border-rose-500/30 bg-rose-500/10 text-rose-300'
+                  : verifyState === 'VERIFYING'
+                    ? 'border-blue-500/30 bg-blue-500/10 text-blue-300'
+                    : 'border-amber-500/30 bg-amber-500/10 text-amber-300'
+            }`}
+          >
+            <div className="flex items-start md:items-center gap-3">
+              {verifyState === 'VERIFIED' ? (
+                <ShieldCheck size={20} className="text-emerald-400 shrink-0 mt-0.5 md:mt-0" />
+              ) : verifyState === 'TAMPER_DETECTED' ? (
+                <ShieldAlert size={20} className="text-rose-400 shrink-0 mt-0.5 md:mt-0" />
+              ) : verifyState === 'VERIFYING' ? (
+                <Loader2 size={20} className="text-blue-400 animate-spin shrink-0 mt-0.5 md:mt-0" />
+              ) : (
+                <AlertTriangle size={20} className="text-amber-400 shrink-0 mt-0.5 md:mt-0" />
+              )}
+              <div>
+                <div className="font-semibold text-white text-sm">
+                  {verifyState === 'VERIFIED' && 'SHA-256 Tamper-Evident Audit Chain: VERIFIED'}
+                  {verifyState === 'TAMPER_DETECTED' && 'SHA-256 Tamper-Evident Audit Chain: TAMPER DETECTED'}
+                  {verifyState === 'VERIFYING' && 'Verifying SHA-256 Tamper-Evident Audit Chain...'}
+                  {verifyState === 'ERROR' && 'Audit Chain Verification Failed'}
+                </div>
+                <div className="text-xs text-slate-300 mt-0.5">
+                  {verifyState === 'VERIFIED' &&
+                    `All ${verifyResult?.entries_checked ?? 0} sequential audit log records verified against cryptographic hashes. Forward hash-chain integrity is intact.`}
+                  {verifyState === 'TAMPER_DETECTED' &&
+                    `Integrity check failed at entry #${verifyResult?.first_broken_entry_id ?? 'unknown'}. ${verifyResult?.error ?? 'Cryptographic hash mismatch.'}`}
+                  {verifyState === 'VERIFYING' &&
+                    'Computing SHA-256 payloads and validating sequential previous_hash linkage across database records...'}
+                  {verifyState === 'ERROR' &&
+                    'Unable to reach audit verification API endpoint. Check backend connectivity.'}
+                </div>
+              </div>
+            </div>
+            <button
+              onClick={() => setVerifyState('IDLE')}
+              className="text-xs text-slate-400 hover:text-white underline self-end md:self-center"
+            >
+              Dismiss
+            </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Toolbar Filter */}
       <Card className="p-4 flex flex-col md:flex-row gap-4 items-center justify-between border border-[#1C2633] bg-[#0B0F14]">

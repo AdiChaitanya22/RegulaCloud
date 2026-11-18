@@ -7,31 +7,9 @@ import type { Report } from '../types'
 import { useProject } from '../context/ProjectContext'
 import { AlertOctagon } from 'lucide-react'
 
-const extraReports = [
-  {
-    title: 'ISO 27001 ISMS Certification Audit',
-    desc: 'Evaluation of the information security management system controls and corporate security governance policies.',
-    score: '95.5%',
-    grade: 'A',
-  },
-  {
-    title: 'CIS Benchmarks Hardening Review',
-    desc: 'Infrastructure configuration vulnerability and container hardening audit against CIS standard baselines.',
-    score: '91.2%',
-    grade: 'A',
-  },
-  {
-    title: 'GDPR Privacy Impact Assessment',
-    desc: 'Data storage, transfer encryption mechanisms, and right-to-be-forgotten checklist verification.',
-    score: '99.0%',
-    grade: 'A',
-  },
-]
-
 export function ReportsPage() {
   const { activeProject } = useProject()
   const [reports, setReports] = useState<Report[]>([])
-  const [extraIndex, setExtraIndex] = useState(0)
   const [isGenerating, setIsGenerating] = useState(false)
   const [isLoading, setIsLoading] = useState(true)
 
@@ -40,7 +18,6 @@ export function ReportsPage() {
     async function load() {
       setIsLoading(true)
       const data = await reportService.getReports()
-      // Filter by active project if backend doesn't
       setReports(data)
       setIsLoading(false)
     }
@@ -48,55 +25,82 @@ export function ReportsPage() {
   }, [activeProject?.id])
 
   const handleGenerate = async () => {
-    if (isGenerating || extraIndex >= extraReports.length) return
+    if (isGenerating || !activeProject) return
     setIsGenerating(true)
 
     const tempId = `rep-temp-${Date.now()}`
-    const targetReport = extraReports[extraIndex]
+    const reportTitle = `${activeProject.name} — Statutory Compliance Certificate`
+    const reportDesc = `Verifiable regulatory compliance verification certificate for project '${activeProject.name}' evaluated under India DPDP Act 2023, DPDP Rules 2025, and CERT-In Directions 2022.`
 
-    // Step 1: Add a loading skeleton report to the top of the list
+    // Add a loading skeleton report to the top of the list
     const newLoaderReport: Report = {
       id: tempId,
-      title: targetReport.title,
+      title: reportTitle,
       date: 'Generating...',
       status: 'Generating',
       grade: '-',
-      score: '0%',
-      desc: 'Retrieving audit evidence trails and evaluating OPA policy engine baseline parameters.',
+      score: '...',
+      desc: reportDesc,
       isGenerating: true,
     }
 
     setReports((prev) => [newLoaderReport, ...prev])
-    setExtraIndex((prev) => prev + 1)
 
-    // Call service to trigger backend or local compilation simulation
     try {
-      const createdReport = await reportService.generateReport({
-        title: targetReport.title,
-        grade: targetReport.grade,
-        score: targetReport.score,
-        desc: targetReport.desc,
-      }, activeProject!.id)
+      const createdReport = await reportService.generateReport(
+        {
+          title: reportTitle,
+          grade: 'A',
+          score: '100%',
+          desc: reportDesc,
+        },
+        activeProject.id
+      )
 
       setReports((prev) =>
         prev.map((r) => (r.id === tempId ? { ...createdReport, isGenerating: false } : r))
       )
     } catch (e) {
-      setReports((prev) => prev.filter(r => r.id !== tempId))
-      console.error(e)
+      setReports((prev) => prev.filter((r) => r.id !== tempId))
+      console.error('Failed to generate report', e)
+    } finally {
+      setIsGenerating(false)
     }
-    setIsGenerating(false)
   }
 
-  const handleDownload = (reportId: string) => {
-    const baseUrl = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000/api/v1'
-    const downloadUrl = `${baseUrl.replace(/\/$/, '')}/reports/${reportId}/download`
-    const link = document.createElement('a')
-    link.href = downloadUrl
-    link.setAttribute('download', `regulacloud_audit_${reportId}.csv`)
-    document.body.appendChild(link)
-    link.click()
-    document.body.removeChild(link)
+  const handleDownload = async (reportId: string) => {
+    try {
+      const baseUrl = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000/api/v1'
+      const downloadUrl = `${baseUrl.replace(/\/$/, '')}/reports/${reportId}/download`
+      const token = localStorage.getItem('auth_token')
+      const headers: Record<string, string> = {}
+      if (token) {
+        headers['Authorization'] = `Bearer ${token}`
+      }
+      const response = await fetch(downloadUrl, { headers })
+      if (!response.ok) {
+        throw new Error(`Download failed: ${response.statusText}`)
+      }
+      const blob = await response.blob()
+      const url = window.URL.createObjectURL(blob)
+      const link = document.createElement('a')
+      link.href = url
+      link.setAttribute('download', `regulacloud_audit_${reportId}.csv`)
+      document.body.appendChild(link)
+      link.click()
+      document.body.removeChild(link)
+      window.URL.revokeObjectURL(url)
+    } catch (err) {
+      console.error('Download error:', err)
+      const baseUrl = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000/api/v1'
+      const downloadUrl = `${baseUrl.replace(/\/$/, '')}/reports/${reportId}/download`
+      const link = document.createElement('a')
+      link.href = downloadUrl
+      link.setAttribute('download', `regulacloud_audit_${reportId}.csv`)
+      document.body.appendChild(link)
+      link.click()
+      document.body.removeChild(link)
+    }
   }
 
   if (!activeProject) {
@@ -118,18 +122,16 @@ export function ReportsPage() {
         </div>
         <button
           onClick={handleGenerate}
-          disabled={isGenerating || extraIndex >= extraReports.length || isLoading}
-          className="inline-flex items-center gap-2 rounded-xl bg-primary hover:bg-blue-600 px-5 py-3 text-sm font-bold text-white transition disabled:opacity-40"
+          disabled={isGenerating || isLoading || !activeProject}
+          className="inline-flex items-center gap-2 rounded-xl bg-primary hover:bg-blue-600 px-5 py-3 text-sm font-bold text-white transition disabled:opacity-40 shadow-lg shadow-blue-500/10"
         >
           {isGenerating ? (
             <>
-              <Loader2 size={16} className="animate-spin" /> Generating...
+              <Loader2 size={16} className="animate-spin" /> Generating Certificate...
             </>
-          ) : extraIndex >= extraReports.length ? (
-            'All audits complete'
           ) : (
             <>
-              <Plus size={16} /> Generate new report
+              <Plus size={16} /> Generate Compliance Evidence Report
             </>
           )}
         </button>
@@ -178,6 +180,12 @@ export function ReportsPage() {
                   </div>
 
                   <p className="text-sm text-slate-400 leading-relaxed">{report.desc}</p>
+                  {report.evidence_hash && (
+                    <div className="rounded-lg border border-[#1C2633] bg-[#111720]/40 px-2.5 py-1.5 text-[10px] font-mono text-slate-400 truncate">
+                      <span className="text-slate-500 uppercase font-bold mr-1.5">SHA-256:</span>
+                      {report.evidence_hash}
+                    </div>
+                  )}
                 </div>
 
                 <div className="mt-6 border-t border-[#1C2633]/60 pt-4 flex items-center justify-between">

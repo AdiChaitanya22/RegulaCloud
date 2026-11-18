@@ -114,7 +114,8 @@ provider "aws" {
                     diagnostics.append({"severity": "warning", "summary": "Code formatting does not comply with terraform fmt"})
                 
                 # 3. terraform init
-                init_res = cls._run_cmd(["terraform", "init", "-input=false", "-no-color", "-backend=false", "-plugin-dir=/Users/adichaitanya/Downloads/REGULA-CLOUD-main/backend/app/engines/.terraform_providers"], cwd=temp_dir, timeout_sec=20)
+                providers_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), ".terraform_providers"))
+                init_res = cls._run_cmd(["terraform", "init", "-input=false", "-no-color", "-backend=false", f"-plugin-dir={providers_dir}"], cwd=temp_dir, timeout_sec=20)
                 if init_res.returncode != 0:
                     diagnostics.append({"severity": "error", "summary": "Terraform init failed", "detail": init_res.stderr})
                     return TerraformCLIResult(False, "ERROR", {}, diagnostics, init_res.stdout, init_res.stderr, "TERRAFORM_INIT_ERROR")

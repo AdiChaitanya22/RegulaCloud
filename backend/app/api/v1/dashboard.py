@@ -15,7 +15,7 @@ def get_dashboard_stats(current_user=Depends(require_user), db: Session = Depend
     if current_user.role == "ADMIN":
         projects_query = db.query(Project)
     else:
-        projects_query = db.query(Project).filter(Project.owner_id == current_user.id)
+        projects_query = db.query(Project).filter(Project.owner.in_([current_user.username, current_user.email]))
     
     projects = projects_query.all()
     project_ids = [p.id for p in projects]
