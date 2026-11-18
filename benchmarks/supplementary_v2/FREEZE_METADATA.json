@@ -1,0 +1,16 @@
+{
+  "corpus_version": "2.0",
+  "designation": "SUPPLEMENTARY_VALIDATION_V2",
+  "production_baseline_commit": "8598189490fea980dd51575dbdd5dc0d3fa57d9a",
+  "v1_manifest_hash": "fccdecf583df9a3d655a7eb88eb593fedb292bc201c13189d2c1ce8a29096b9e",
+  "v1_rl_hash": "29b1eb0718e408681318b4918fbcaf96eb86cc2d55bd938c0437bdbd051146b5",
+  "manifest_v2_hash": "f2b1f535b725f3c757e8da5f769cf3812d8a39d3960a2e1d60f903d3814abf5d",
+  "rl_states_v2_hash": "2b6aa02034059c449034193a9d3286a0aeeda5f5b623cbec26603ef5413d5155",
+  "manifest_entries": 40,
+  "terraform_fixtures": 32,
+  "java_fixtures": 8,
+  "rl_states": 30,
+  "ground_truth_audit": "ACCEPTED",
+  "frozen": true,
+  "timestamp": "2026-11-18T08:45:31.254136+00:00"
+}
