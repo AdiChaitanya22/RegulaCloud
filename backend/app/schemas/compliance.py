@@ -43,3 +43,5 @@ class ComplianceEvaluationResponse(BaseModel):
     opa_violations: List[Dict[str, Any]]
     sonar_findings: List[Dict[str, Any]]
     application_verification_source: Optional[str] = "UNAVAILABLE"
+    terraform_validation_status: Optional[str] = "PASS"
+    terraform_diagnostics: List[Dict[str, Any]] = Field(default_factory=list)

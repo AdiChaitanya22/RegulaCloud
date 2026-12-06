@@ -56,6 +56,7 @@ class ComplianceEngine:
         terraform_evaluation_source = "TERRAFORM_SYNTHETIC_FALLBACK"
         terraform_validation_status = "PASS"
         terraform_diagnostics = []
+        terraform_failure_message = ""
 
         native_plan_json = None
         if not tfplan_json and hcl_code_to_use:
@@ -88,11 +89,24 @@ class ComplianceEngine:
                     tfplan_json = TerraformPlanAdapter.adapt(native_plan_json)
                     terraform_evaluation_source = "TERRAFORM_NATIVE_PLAN"
                 else:
-                    # Fail-closed on Terraform processing error
+                    # Fail-closed on Terraform processing error and surface exact diagnostic
                     tfplan_json = {"resource_changes": []}
                     terraform_evaluation_source = "TERRAFORM_NATIVE_PLAN"
                     terraform_validation_status = cli_res.validation_status
                     terraform_diagnostics = cli_res.diagnostics
+                    error_diags = [
+                        d for d in (cli_res.diagnostics or []) if d.get("severity") == "error"
+                    ] or (cli_res.diagnostics or [])
+                    diag_parts = []
+                    for d in error_diags:
+                        summary = (d.get("summary") or "").strip()
+                        detail = (d.get("detail") or "").strip()
+                        if summary and detail and detail not in summary:
+                            diag_parts.append(f"{summary}: {detail}")
+                        elif detail or summary:
+                            diag_parts.append(detail or summary)
+                    diag_text = "; ".join(diag_parts) or (cli_res.stderr or "").strip() or "Unknown Terraform error"
+                    terraform_failure_message = f"Terraform plan generation failed during {cli_res.failure_stage}: {diag_text}"
             else:
                 tfplan_json = TerraformEngine.hcl_to_plan_json(hcl_code_to_use)
         elif not tfplan_json:
@@ -178,6 +192,21 @@ class ComplianceEngine:
                     continue
 
                 if control.verification_source == "OPA_TERRAFORM":
+                    if terraform_validation_status != "PASS":
+                        req_status = "FAIL"
+                        err_msg = terraform_failure_message or "Terraform plan generation failed."
+                        req_findings.append({
+                            "source": "TERRAFORM_CLI",
+                            "control_id": control.id,
+                            "resource": "terraform",
+                            "actual": terraform_validation_status,
+                            "expected": "VALID_TERRAFORM_PLAN",
+                            "explanation": err_msg,
+                        })
+                        if err_msg not in reasons:
+                            reasons.append(err_msg)
+                        continue
+
                     matching_opa = [v for v in opa_violations if v.get("control_id") == control.id]
                     if matching_opa:
                         req_status = "FAIL"
@@ -395,4 +424,6 @@ class ComplianceEngine:
             "opa_violations": opa_violations,
             "sonar_findings": sonar_findings or [],
             "application_verification_source": app_verification_source,
+            "terraform_validation_status": terraform_validation_status,
+            "terraform_diagnostics": terraform_diagnostics,
         }

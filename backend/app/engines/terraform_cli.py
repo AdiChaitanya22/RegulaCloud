@@ -57,6 +57,92 @@ class TerraformCLI:
         except FileNotFoundError:
             return subprocess.CompletedProcess(args=cmd, returncode=127, stdout="", stderr="Terraform executable not found. Please install Terraform.")
 
+    _OFFLINE_PROVIDER_ATTRS = (
+        ("skip_credentials_validation", "true"),
+        ("skip_requesting_account_id", "true"),
+        ("skip_metadata_api_check", "true"),
+        ("skip_region_validation", "true"),
+        ("access_key", '"mock"'),
+        ("secret_key", '"mock"'),
+    )
+
+    @classmethod
+    def _inject_offline_aws_provider(cls, content: str) -> tuple:
+        """
+        Deterministically normalize any `provider "aws" { ... }` block (single-line or
+        multi-line) into valid multi-line HCL with offline mock attributes injected, without
+        modifying resource blocks or leaving single-line arguments without a trailing newline.
+        """
+        import re
+
+        pattern = re.compile(r'\bprovider\s+["\']aws["\']\s*\{')
+        out = []
+        pos = 0
+        found = False
+
+        for match in pattern.finditer(content):
+            if match.start() < pos:
+                continue
+
+            # Ignore matches inside line comments (# or //)
+            line_start = content.rfind("\n", 0, match.start()) + 1
+            line_prefix = content[line_start:match.start()]
+            if "#" in line_prefix or "//" in line_prefix:
+                continue
+
+            open_brace = match.end() - 1
+            depth = 1
+            i = open_brace + 1
+            in_string = False
+            escape = False
+            while i < len(content) and depth > 0:
+                ch = content[i]
+                if in_string:
+                    if escape:
+                        escape = False
+                    elif ch == "\\":
+                        escape = True
+                    elif ch == '"':
+                        in_string = False
+                else:
+                    if ch == '"':
+                        in_string = True
+                    elif ch == "{":
+                        depth += 1
+                    elif ch == "}":
+                        depth -= 1
+                i += 1
+
+            if depth != 0:
+                continue
+
+            close_brace = i - 1
+            found = True
+            out.append(content[pos:match.start()])
+
+            inner_raw = content[open_brace + 1:close_brace].strip()
+            injected_lines = []
+            for key, val in cls._OFFLINE_PROVIDER_ATTRS:
+                if not re.search(rf'(?m)\b{re.escape(key)}\s*=', inner_raw):
+                    injected_lines.append(f"  {key} = {val}")
+
+            body_parts = []
+            if injected_lines:
+                body_parts.append("\n".join(injected_lines))
+            if inner_raw:
+                body_parts.append("  " + inner_raw if "\n" not in inner_raw else inner_raw)
+
+            block_body = "\n".join(body_parts)
+            if block_body:
+                out.append(f'provider "aws" {{\n{block_body}\n}}')
+            else:
+                out.append('provider "aws" {}')
+
+            pos = close_brace + 1
+
+        out.append(content[pos:])
+        return "".join(out), found
+
     @classmethod
     def generate_plan_json(cls, project_infrastructure_path: str) -> TerraformCLIResult:
         if not os.path.exists(project_infrastructure_path):
@@ -73,19 +159,13 @@ class TerraformCLI:
                         dst_dir = os.path.join(temp_dir, rel_path) if rel_path != "." else temp_dir
                         os.makedirs(dst_dir, exist_ok=True)
                         
-                        # Read content to check for provider and inject offline flags
+                        # Read content to check for provider and inject offline flags safely
                         with open(src, "r") as src_file:
                             content = src_file.read()
-                        
-                        if 'provider "aws"' in content or "provider 'aws'" in content:
+
+                        content, matched_provider = cls._inject_offline_aws_provider(content)
+                        if matched_provider:
                             has_provider = True
-                            # Force offline provider behavior for security & speed
-                            import re
-                            content = re.sub(
-                                r'(provider\s+"aws"\s*\{)',
-                                r'\1\n  skip_credentials_validation = true\n  skip_requesting_account_id = true\n  skip_metadata_api_check = true\n  skip_region_validation = true\n  access_key = "mock"\n  secret_key = "mock"\n',
-                                content
-                            )
                             
                         dst = os.path.join(dst_dir, f)
                         with open(dst, "w") as dst_file:
