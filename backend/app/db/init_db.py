@@ -163,6 +163,8 @@ def init_database():
             )
             db.add(demo_project)
             db.add(edu_project)
+            # Commit primary seed transaction before independent audit session acquires SQLite write lock
+            db.commit()
 
             # 6. Initial Audit Log
             AuditLog.create_entry(
@@ -174,7 +176,6 @@ def init_database():
                 severity="Low",
                 details={"seeded_regulations": ["DPDP-ACT-2023", "DPDP-RULES-2025", "CERTIN-DIR-2022"]}
             )
-            db.commit()
             print("[SUCCESS] Regulatory Knowledge Base & Control Mappings Seeded Successfully.")
     finally:
         db.close()
