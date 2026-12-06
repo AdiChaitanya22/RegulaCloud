@@ -238,7 +238,7 @@ export function DashboardPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#1C2633]/60">
-                {(stats.recentActivities || []).map((act: any) => (
+                {(stats?.recentActivities || []).map((act: any) => (
                   <tr key={act.id} className="hover:bg-[#111720]/20 transition">
                     <td className="py-3.5 pr-4 font-semibold text-white">{act.event}</td>
                     <td className="py-3.5 pr-4 text-slate-400 text-xs">{act.details}</td>
