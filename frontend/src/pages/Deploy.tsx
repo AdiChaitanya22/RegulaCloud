@@ -250,6 +250,13 @@ export function DeployPage() {
   const isPassed = Boolean(evalResult && evalResult.deployment_allowed)
   const opaCount = evalResult?.opa_violations?.length ?? 0
   const sonarFindings = evalResult?.sonar_findings ?? []
+  const techFindingsCount = opaCount + sonarFindings.length
+  const failedEvaluations = (evalResult?.evaluations ?? []).filter(
+    (e: any) => e.status === 'FAIL' || e.status === 'UNKNOWN'
+  )
+  const applicableEvaluations = (evalResult?.evaluations ?? []).filter(
+    (e: any) => e.status !== 'NOT_APPLICABLE'
+  )
 
   if (!activeProject) {
     return (
@@ -301,13 +308,13 @@ export function DeployPage() {
           },
           {
             name: '2. OPA & Code Gate',
-            status: !hasEval ? 'disabled' : isBlocked ? 'failed' : 'complete',
+            status: !hasEval ? 'disabled' : techFindingsCount > 0 ? 'failed' : 'complete',
             label: !hasEval
               ? isEvaluating
                 ? 'Evaluating...'
                 : 'Not Evaluated'
-              : isBlocked
-                ? `${evalResult?.failed_count ?? 0} Failed Controls`
+              : techFindingsCount > 0
+                ? `${techFindingsCount} Technical Findings`
                 : '0 Violations',
           },
           {
@@ -377,11 +384,24 @@ export function DeployPage() {
               <h2 className="text-xl font-bold text-white tracking-tight">Mandatory Statutory Compliance Violation Detected</h2>
               <p className="text-xs text-rose-200 leading-relaxed">
                 {opaCount > 0 && sonarFindings.length > 0 ? (
-                  <>Terraform plan violates <strong className="text-white">DPDPA 2023</strong> & <strong className="text-white">CERT-In Directions 2022</strong> mandatory controls, and static code analysis detected <strong className="text-white">Critical SonarQube vulnerabilities (CWE-89 SQL Injection)</strong> under <strong className="text-white">DPDP Rules 2025 R8.3</strong>. All cloud rollout operations to AWS are strictly prohibited until approved remediations are applied.</>
+                  <>
+                    Terraform plan detected <strong className="text-white">{opaCount} OPA policy violations</strong> and static code analysis detected <strong className="text-white">{sonarFindings.length} application code findings</strong> ({sonarFindings.map((f: any) => `${f.cwe || f.severity}${f.file ? ` in ${f.file}` : ''}`).join(', ')}). All cloud rollout operations to AWS remain blocked until approved remediations are applied.
+                  </>
                 ) : opaCount > 0 ? (
-                  <>Terraform plan violates <strong className="text-white">DPDPA 2023</strong> and <strong className="text-white">CERT-In Directions 2022</strong> mandatory controls. In accordance with the fail-closed architecture, all cloud rollout operations to AWS are strictly prohibited until approved remediations are applied.</>
+                  <>
+                    Terraform plan detected <strong className="text-white">{opaCount} OPA policy violations</strong> violating mandatory statutory controls. In accordance with the fail-closed architecture, all cloud rollout operations to AWS are strictly prohibited until approved remediations are applied.
+                  </>
+                ) : sonarFindings.length > 0 ? (
+                  <>
+                    Terraform infrastructure checks passed, but cloud deployment remains <strong className="text-white">strictly BLOCKED</strong> by the deterministic compliance gate due to <strong className="text-white">{sonarFindings.length} application code findings</strong> ({sonarFindings.map((f: any) => `${f.cwe || f.severity}${f.file ? ` in ${f.file}` : ''}`).join(', ')}).
+                  </>
+                ) : failedEvaluations.length > 0 ? (
+                  <>
+                    Cloud deployment remains <strong className="text-white">strictly BLOCKED</strong> by <strong className="text-white">{failedEvaluations.length} unsatisfied statutory requirements</strong>:{' '}
+                    {failedEvaluations.map((e: any) => `${e.requirement_id}${e.reason ? ` (${e.reason})` : ''}`).join('; ')}.
+                  </>
                 ) : (
-                  <>Terraform infrastructure checks passed, but cloud deployment remains <strong className="text-white">strictly BLOCKED</strong> by the deterministic compliance gate due to <strong className="text-white">Critical SonarQube application code vulnerabilities (CWE-89 SQL Injection in PatientRecordController.java)</strong> violating mandatory statutory requirement <strong className="text-white">DPDP Rules 2025 R8.3</strong>.</>
+                  <>Cloud deployment is blocked by the deterministic compliance gate pending complete verification evidence.</>
                 )}
               </p>
             </div>
@@ -503,7 +523,7 @@ export function DeployPage() {
                     <div className="flex items-center justify-between">
                       <span className="text-xs font-bold text-white">{f.title}</span>
                       <span className="rounded bg-rose-500/20 border border-rose-500/30 px-2 py-0.5 text-[10px] font-bold text-rose-400">
-                        {f.severity} • {f.cwe || 'CWE-89'}
+                        {f.severity} • {f.cwe || f.rule || 'FINDING'}
                       </span>
                     </div>
                     <p className="text-[11px] text-slate-300">{f.description}</p>
@@ -583,16 +603,25 @@ export function DeployPage() {
 
                 <div className="rounded-xl border border-[#1C2633] bg-[#111720] p-3.5 space-y-2">
                   <div className="font-semibold text-white">Statutory Evaluation Summary:</div>
-                  <ul className="space-y-1 text-slate-300 list-disc list-inside">
-                    <li><strong className="text-emerald-600">DPDPA 2023 Sec 8(5)</strong>: S3 & RDS KMS Envelope Encryption active (PASS).</li>
-                    <li><strong className="text-emerald-600">DPDPA 2023 Sec 8(1)</strong>: Database public ingress isolated from internet (PASS).</li>
-                    <li><strong className="text-emerald-600">CERT-In 2022 Sec 2(v)</strong>: 180-day CloudWatch log retention active (PASS).</li>
-                    {sonarFindings.length === 0 ? (
-                      <li><strong className="text-emerald-600">DPDP Rules 2025 R8.3</strong>: SonarQube verified 0 open critical SQLi/XSS flaws (PASS).</li>
-                    ) : (
-                      <li><strong className="text-rose-400">DPDP Rules 2025 R8.3</strong>: SonarQube detected open Critical SQL injection flaws (FAIL).</li>
-                    )}
-                  </ul>
+                  {applicableEvaluations.length > 0 ? (
+                    <ul className="space-y-1 text-slate-300 list-disc list-inside">
+                      {applicableEvaluations.map((ev: any) => {
+                        const statusColor =
+                          ev.status === 'PASS'
+                            ? 'text-emerald-400'
+                            : ev.status === 'FAIL'
+                              ? 'text-rose-400'
+                              : 'text-amber-400'
+                        return (
+                          <li key={ev.requirement_id}>
+                            <strong className={statusColor}>{ev.requirement_id}</strong> ({ev.regulation_id}): {ev.reason || ev.title} ({ev.status}).
+                          </li>
+                        )
+                      })}
+                    </ul>
+                  ) : (
+                    <p className="text-slate-400">No applicable statutory requirements reported for this evaluation run.</p>
+                  )}
                 </div>
               </div>
             </Card>

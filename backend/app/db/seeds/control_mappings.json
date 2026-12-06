@@ -172,6 +172,7 @@
       "verification_source": "OPA_TERRAFORM",
       "expected_state": {
         "resource_type": "aws_security_group",
+        "resource_presence_required": false,
         "no_open_ssh": true
       }
     },
@@ -183,6 +184,7 @@
       "verification_source": "OPA_TERRAFORM",
       "expected_state": {
         "resource_type": "aws_security_group",
+        "resource_presence_required": false,
         "no_open_rdp": true
       }
     },
@@ -194,6 +196,7 @@
       "verification_source": "OPA_TERRAFORM",
       "expected_state": {
         "resource_type": "aws_iam_policy",
+        "resource_presence_required": false,
         "no_wildcard": true
       }
     }

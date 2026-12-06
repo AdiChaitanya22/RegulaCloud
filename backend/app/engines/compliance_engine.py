@@ -183,9 +183,12 @@ class ComplianceEngine:
                             })
                             reasons.append(v.get("explanation"))
                     else:
-                        # Fail-closed check
+                        # Fail-closed check for mandatory safeguards; negative prohibition controls
+                        # (resource_presence_required=False) require zero violating resources and pass
+                        # when absent, while still failing if present but unparseable.
                         expected_state = control.expected_state or {}
                         required_resource_type = expected_state.get("resource_type")
+                        resource_presence_required = expected_state.get("resource_presence_required", True)
                         
                         if required_resource_type:
                             import re
@@ -193,16 +196,17 @@ class ComplianceEngine:
                             parsed_resources = set(r.get("type") for r in tfplan_json.get("resource_changes", []))
                             
                             if required_resource_type not in hcl_resources:
-                                req_status = "FAIL"
-                                reasons.append(f"Required safeguard resource '{required_resource_type}' is missing from the infrastructure.")
-                                req_findings.append({
-                                    "source": "OPA",
-                                    "control_id": control.id,
-                                    "resource": "global",
-                                    "actual": "missing",
-                                    "expected": required_resource_type,
-                                    "explanation": f"Required safeguard '{required_resource_type}' is missing."
-                                })
+                                if resource_presence_required:
+                                    req_status = "FAIL"
+                                    reasons.append(f"Required safeguard resource '{required_resource_type}' is missing from the infrastructure.")
+                                    req_findings.append({
+                                        "source": "OPA",
+                                        "control_id": control.id,
+                                        "resource": "global",
+                                        "actual": "missing",
+                                        "expected": required_resource_type,
+                                        "explanation": f"Required safeguard '{required_resource_type}' is missing."
+                                    })
                             elif required_resource_type not in parsed_resources:
                                 req_status = "UNKNOWN"
                                 reasons.append(f"Resource '{required_resource_type}' exists but could not be parsed for evaluation.")
