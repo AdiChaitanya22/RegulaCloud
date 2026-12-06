@@ -1,5 +1,7 @@
 import hashlib
 import json
+import os
+import tempfile
 from datetime import datetime, timezone
 from typing import Dict, Any, List
 from sqlalchemy.orm import Session
@@ -61,7 +63,25 @@ class ComplianceEngine:
             if project.infrastructure_path:
                 from backend.app.engines.terraform_cli import TerraformCLI
                 from backend.app.engines.terraform_plan_adapter import TerraformPlanAdapter
-                cli_res = TerraformCLI.generate_plan_json(project.infrastructure_path)
+
+                # Check whether on-disk .tf files match hcl_code_to_use; if caller passed
+                # overridden HCL or disk is out of sync, evaluate hcl_code_to_use in isolation.
+                disk_tf_files: List[str] = []
+                if os.path.exists(project.infrastructure_path):
+                    for root, _, files in os.walk(project.infrastructure_path):
+                        for fname in files:
+                            if fname.endswith(".tf"):
+                                disk_tf_files.append(os.path.join(root, fname))
+                disk_tf_files.sort()
+                disk_hcl = "\n\n".join(open(p, "r", encoding="utf-8").read() for p in disk_tf_files) if disk_tf_files else ""
+
+                if disk_tf_files and disk_hcl.strip() == hcl_code_to_use.strip():
+                    cli_res = TerraformCLI.generate_plan_json(project.infrastructure_path)
+                else:
+                    with tempfile.TemporaryDirectory() as tmp_infra_dir:
+                        with open(os.path.join(tmp_infra_dir, "main.tf"), "w", encoding="utf-8") as tf_out:
+                            tf_out.write(hcl_code_to_use)
+                        cli_res = TerraformCLI.generate_plan_json(tmp_infra_dir)
                 
                 if cli_res.success:
                     native_plan_json = cli_res.plan_json

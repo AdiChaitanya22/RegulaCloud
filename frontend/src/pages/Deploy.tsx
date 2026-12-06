@@ -25,6 +25,7 @@ export function DeployPage() {
   const [hclCode, setHclCode] = useState('')
   const [evalResult, setEvalResult] = useState<any | null>(null)
   const [rlRecommendations, setRlRecommendations] = useState<any[] | null>(null)
+  const [isLoadingHcl, setIsLoadingHcl] = useState(false)
   const [isEvaluating, setIsEvaluating] = useState(false)
   const [isApplyingRL, setIsApplyingRL] = useState(false)
   const [isDeploying, setIsDeploying] = useState(false)
@@ -32,32 +33,75 @@ export function DeployPage() {
   const [activeDeploymentId, setActiveDeploymentId] = useState<string | null>(null)
   const [notification, setNotification] = useState<{ type: 'success' | 'error' | 'info'; message: string } | null>(null)
 
-  // Run initial evaluation on mount
+  // Load current project HCL and run initial evaluation on mount or project switch
   useEffect(() => {
     if (!activeProject) return
+    let cancelled = false
+
+    // Reset previous project state so no stale HCL or gate results persist across project switches
+    setHclCode('')
+    setEvalResult(null)
+    setRlRecommendations(null)
+    setDeploySuccess(false)
+    setActiveDeploymentId(null)
+    setNotification(null)
+    setIsLoadingHcl(true)
 
     const initHcl = async () => {
       try {
         const storedHcl = await projectService.getProjectHcl(activeProject.id)
+        if (cancelled) return
         if (storedHcl && storedHcl.trim().length > 0) {
           setHclCode(storedHcl)
-          runEvaluation(storedHcl)
+          await runEvaluation(storedHcl, activeProject.id, () => cancelled)
         } else {
-          setNotification({ type: 'info', message: 'No infrastructure configuration found for this project.' })
+          setHclCode('')
+          setNotification({ type: 'info', message: 'No Terraform infrastructure source is available for this project.' })
         }
       } catch (err) {
+        if (cancelled) return
         setNotification({ type: 'error', message: 'Failed to load project infrastructure.' })
+      } finally {
+        if (!cancelled) {
+          setIsLoadingHcl(false)
+        }
       }
     }
     initHcl()
+
+    return () => {
+      cancelled = true
+    }
   }, [activeProject?.id])
 
-  const runEvaluation = async (codeToEval: string) => {
+  const handleReEvaluate = async () => {
     if (!activeProject) return
+    setIsLoadingHcl(true)
+    try {
+      const latestHcl = await projectService.getProjectHcl(activeProject.id)
+      if (latestHcl && latestHcl.trim().length > 0) {
+        setHclCode(latestHcl)
+        await runEvaluation(latestHcl)
+      } else {
+        setHclCode('')
+        setEvalResult(null)
+        setRlRecommendations(null)
+        setNotification({ type: 'info', message: 'No Terraform infrastructure source is available for this project.' })
+      }
+    } catch (err) {
+      setNotification({ type: 'error', message: 'Failed to load project infrastructure.' })
+    } finally {
+      setIsLoadingHcl(false)
+    }
+  }
+
+  const runEvaluation = async (codeToEval: string, targetProjectId = activeProject?.id, isStale?: () => boolean) => {
+    if (!targetProjectId) return
     setIsEvaluating(true)
     setDeploySuccess(false)
     try {
-      const res = await complianceService.evaluateCompliance(activeProject.id, codeToEval)
+      const res = await complianceService.evaluateCompliance(targetProjectId, codeToEval)
+      if (isStale?.()) return
       setEvalResult(res)
 
       if (res && !res.deployment_allowed) {
@@ -69,6 +113,7 @@ export function DeployPage() {
         const allViolatedControlIds = Array.from(new Set([...opaControlIds, ...sonarControlIds]))
         
         const rlData = await aiService.getRLRemediationRecommendations(allViolatedControlIds)
+        if (isStale?.()) return
         if (rlData && rlData.recommendations) {
           setRlRecommendations(rlData.recommendations)
         }
@@ -76,10 +121,13 @@ export function DeployPage() {
         setRlRecommendations(null)
       }
     } catch (e) {
+      if (isStale?.()) return
       console.error('Evaluation failed', e)
       setNotification({ type: 'error', message: 'Compliance evaluation request failed.' })
     } finally {
-      setIsEvaluating(false)
+      if (!isStale?.()) {
+        setIsEvaluating(false)
+      }
     }
   }
 
@@ -126,7 +174,7 @@ export function DeployPage() {
         }
 
         // Re-evaluate immediately with new HCL
-        runEvaluation(result.hcl_code)
+        await runEvaluation(result.hcl_code)
       } else {
         setNotification({ type: 'error', message: result.message || 'Remediation failed.' })
       }
@@ -196,7 +244,10 @@ export function DeployPage() {
     }
   }
 
-  const isBlocked = evalResult && !evalResult.deployment_allowed
+  const hasHcl = hclCode.trim().length > 0
+  const hasEval = evalResult !== null
+  const isBlocked = Boolean(evalResult && !evalResult.deployment_allowed)
+  const isPassed = Boolean(evalResult && evalResult.deployment_allowed)
   const opaCount = evalResult?.opa_violations?.length ?? 0
   const sonarFindings = evalResult?.sonar_findings ?? []
 
@@ -243,26 +294,54 @@ export function DeployPage() {
       {/* Visual 5-Stage Gating Pipeline */}
       <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
         {[
-          { name: '1. Terraform Plan', status: 'complete', label: 'HCL Synthesized' },
+          {
+            name: '1. Terraform Plan',
+            status: hasHcl ? 'complete' : isLoadingHcl ? 'running' : 'disabled',
+            label: hasHcl ? 'HCL Synthesized' : isLoadingHcl ? 'Loading HCL...' : 'No Infrastructure Source',
+          },
           {
             name: '2. OPA & Code Gate',
-            status: isBlocked ? 'failed' : 'complete',
-            label: isBlocked ? `${evalResult?.failed_count ?? 0} Failed Controls` : '0 Violations',
+            status: !hasEval ? 'disabled' : isBlocked ? 'failed' : 'complete',
+            label: !hasEval
+              ? isEvaluating
+                ? 'Evaluating...'
+                : 'Not Evaluated'
+              : isBlocked
+                ? `${evalResult?.failed_count ?? 0} Failed Controls`
+                : '0 Violations',
           },
           {
             name: '3. Compliance Gate',
-            status: isBlocked ? 'failed' : 'complete',
-            label: isBlocked ? 'BLOCKED: Compliance requirements not satisfied' : 'PASS (100% Compliant)',
+            status: !hasEval ? 'disabled' : isBlocked ? 'failed' : 'complete',
+            label: !hasEval
+              ? isEvaluating
+                ? 'Evaluating...'
+                : 'Awaiting Infrastructure Source'
+              : isBlocked
+                ? 'BLOCKED: Compliance requirements not satisfied'
+                : 'PASS (100% Compliant)',
           },
           {
             name: '4. Administrator Sign',
-            status: deploySuccess ? 'complete' : isBlocked ? 'disabled' : 'running',
-            label: isBlocked ? 'Action Prohibited' : deploySuccess ? 'SUCCESS: Authorized simulated deployment completed' : 'AWAITING_APPROVAL: Administrator authorization required',
+            status: !hasEval ? 'disabled' : deploySuccess ? 'complete' : isBlocked ? 'disabled' : 'running',
+            label: !hasEval
+              ? 'Awaiting Gate Pass'
+              : isBlocked
+                ? 'Action Prohibited'
+                : deploySuccess
+                  ? 'SUCCESS: Authorized simulated deployment completed'
+                  : 'AWAITING_APPROVAL: Administrator authorization required',
           },
           {
             name: '5. AWS Cloud Rollout',
-            status: deploySuccess ? 'complete' : isBlocked ? 'disabled' : 'pending',
-            label: deploySuccess ? 'Simulated Active (ap-south-1)' : isBlocked ? 'Gated' : 'Awaiting Simulated Apply',
+            status: !hasEval ? 'disabled' : deploySuccess ? 'complete' : isBlocked ? 'disabled' : 'pending',
+            label: !hasEval
+              ? 'Gated'
+              : deploySuccess
+                ? 'Simulated Active (ap-south-1)'
+                : isBlocked
+                  ? 'Gated'
+                  : 'Awaiting Simulated Apply',
           },
         ].map((stg, i) => (
           <div
@@ -324,7 +403,7 @@ export function DeployPage() {
             </div>
           </div>
         </div>
-      ) : (
+      ) : isPassed ? (
         <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-5 backdrop-blur-md">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-3">
@@ -343,6 +422,22 @@ export function DeployPage() {
             </button>
           </div>
         </div>
+      ) : (
+        <div className="rounded-2xl border border-[#1C2633] bg-[#0B0F14] p-5 backdrop-blur-md">
+          <div className="flex items-center gap-3">
+            <FileCode size={24} className="text-slate-400" />
+            <div>
+              <h3 className="text-sm font-bold text-white">
+                {isLoadingHcl || isEvaluating ? 'Evaluating Deployment Gate...' : 'No Terraform Infrastructure Source Available'}
+              </h3>
+              <p className="text-xs text-slate-400">
+                {isLoadingHcl || isEvaluating
+                  ? 'Fetching project Terraform blueprint and verifying OPA & SonarQube guardrails.'
+                  : 'No Terraform infrastructure source is available for this project.'}
+              </p>
+            </div>
+          </div>
+        </div>
       )}
 
       {/* Main Grid: HCL Editor & RL Remediation Panel */}
@@ -356,20 +451,33 @@ export function DeployPage() {
                 <h3 className="text-sm font-semibold text-white">Terraform Infrastructure Blueprint (.tf)</h3>
               </div>
               <button
-                onClick={() => runEvaluation(hclCode)}
-                disabled={isEvaluating}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-primary/10 border border-primary/30 px-3 py-1.5 text-xs font-bold text-primary hover:bg-primary/20 transition"
+                onClick={handleReEvaluate}
+                disabled={isEvaluating || isLoadingHcl || !hasHcl}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-primary/10 border border-primary/30 px-3 py-1.5 text-xs font-bold text-primary hover:bg-primary/20 transition disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 <Play size={13} /> {isEvaluating ? 'Evaluating Gate...' : 'Re-Evaluate Gate'}
               </button>
             </div>
 
-            <textarea
-              value={hclCode}
-              onChange={(e) => setHclCode(e.target.value)}
-              rows={17}
-              className="w-full rounded-xl border border-[#1C2633] bg-[#06090D] p-4 font-mono text-xs text-slate-200 focus:border-primary focus:outline-none leading-relaxed"
-            />
+            {isLoadingHcl ? (
+              <div className="flex h-[360px] items-center justify-center rounded-xl border border-[#1C2633] bg-[#06090D] p-4 font-mono text-xs text-slate-400">
+                Loading Terraform infrastructure blueprint...
+              </div>
+            ) : hasHcl ? (
+              <textarea
+                value={hclCode}
+                readOnly
+                aria-label="Terraform Infrastructure Blueprint (.tf)"
+                rows={17}
+                className="w-full rounded-xl border border-[#1C2633] bg-[#06090D] p-4 font-mono text-xs text-slate-200 focus:border-primary focus:outline-none leading-relaxed"
+              />
+            ) : (
+              <div className="flex h-[360px] items-center justify-center rounded-xl border border-[#1C2633] bg-[#06090D] p-6 text-center">
+                <p className="font-mono text-xs text-slate-400">
+                  No Terraform infrastructure source is available for this project.
+                </p>
+              </div>
+            )}
           </Card>
         </div>
 
@@ -455,7 +563,7 @@ export function DeployPage() {
                 ))}
               </div>
             </Card>
-          ) : (
+          ) : hasEval ? (
             <Card className="p-5 border border-[#1C2633] bg-[#0B0F14] space-y-4">
               <div className="flex items-center justify-between border-b border-[#1C2633] pb-3">
                 <div className="flex items-center gap-2">
@@ -470,7 +578,7 @@ export function DeployPage() {
               <div className="space-y-3 text-xs">
                 <div className="rounded-xl border border-[#1C2633] bg-[#111720] p-3.5 space-y-1 font-mono">
                   <div className="text-slate-400">Evidence SHA-256 Hash:</div>
-                  <div className="text-primary font-bold break-all">{evalResult?.evidence_hash ?? 'eed92ae20deb27031e486a480fb93758cf1d587c94aeed570a60d801839179e0'}</div>
+                  <div className="text-primary font-bold break-all">{evalResult?.evidence_hash}</div>
                 </div>
 
                 <div className="rounded-xl border border-[#1C2633] bg-[#111720] p-3.5 space-y-2">
@@ -487,6 +595,21 @@ export function DeployPage() {
                   </ul>
                 </div>
               </div>
+            </Card>
+          ) : (
+            <Card className="p-5 border border-[#1C2633] bg-[#0B0F14] space-y-4">
+              <div className="flex items-center justify-between border-b border-[#1C2633] pb-3">
+                <div className="flex items-center gap-2">
+                  <ShieldCheck size={18} className="text-slate-400" />
+                  <h3 className="text-sm font-bold text-white">Compliance Evidence & Cryptographic Verification</h3>
+                </div>
+                <Badge variant="default">Not Evaluated</Badge>
+              </div>
+              <p className="text-xs text-slate-400">
+                {isLoadingHcl || isEvaluating
+                  ? 'Running deterministic compliance evaluation...'
+                  : 'No Terraform infrastructure source is available for this project.'}
+              </p>
             </Card>
           )}
         </div>

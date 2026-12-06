@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form
 from sqlalchemy.orm import Session
-from typing import List
+from typing import List, Optional
 import uuid
 import os
 import shutil
@@ -96,6 +96,28 @@ def secure_filename(filename: str) -> str:
     filename = re.sub(r'[^a-zA-Z0-9_.-]', '_', filename)
     return filename.strip('_.-')
 
+def _sync_infrastructure_hcl_on_disk(infrastructure_path: Optional[str], hcl_code: Optional[str]) -> None:
+    """Keep physical .tf artifacts under infrastructure_path synchronized with canonical DB HCL."""
+    if not infrastructure_path or not hcl_code:
+        return
+    os.makedirs(infrastructure_path, exist_ok=True)
+    tf_files: List[str] = []
+    for root, _, files in os.walk(infrastructure_path):
+        for fname in files:
+            if fname.endswith(".tf"):
+                tf_files.append(os.path.join(root, fname))
+    tf_files.sort()
+
+    if len(tf_files) == 1:
+        target_path = tf_files[0]
+    else:
+        for stale_tf in tf_files:
+            os.remove(stale_tf)
+        target_path = os.path.join(infrastructure_path, "main.tf")
+
+    with open(target_path, "w", encoding="utf-8") as handle:
+        handle.write(hcl_code)
+
 def extract_safe_zip(zip_path: str, extract_to: str):
     MAX_FILES = 1000
     MAX_TOTAL_SIZE = 100 * 1024 * 1024  # 100 MB
@@ -176,6 +198,8 @@ async def upload_infrastructure(
 
     if hcl_code:
         project.hcl_content = hcl_code
+        if not file and project.infrastructure_path:
+            _sync_infrastructure_hcl_on_disk(project.infrastructure_path, hcl_code)
 
     db.commit()
     return {"success": True, "message": "Infrastructure artifacts updated."}
@@ -266,6 +290,8 @@ def remediate_project(
             skipped.append(app_s)
     
     project.hcl_content = new_hcl
+    if tf_applied:
+        _sync_infrastructure_hcl_on_disk(project.infrastructure_path, new_hcl)
     
     AuditLog.create_entry(
         session=db,
