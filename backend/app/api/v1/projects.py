@@ -36,8 +36,14 @@ def get_project(project_id: str, current_user=Depends(require_user), db: Session
     return project
 
 @router.post("", response_model=ProjectResponse)
-def create_project(req: ProjectCreate, db: Session = Depends(get_db)):
+def create_project(
+    req: ProjectCreate,
+    current_user=Depends(require_user),
+    db: Session = Depends(get_db)
+):
     p_id = req.id or f"proj-{uuid.uuid4().hex[:6]}"
+    # Non-admin users must always own the projects they create via canonical username
+    canonical_owner = req.owner if current_user.role == "ADMIN" else current_user.username
     project = Project(
         id=p_id,
         name=req.name,
@@ -50,7 +56,7 @@ def create_project(req: ProjectCreate, db: Session = Depends(get_db)):
         aws_region=req.aws_region,
         compliance_score=100.0,
         status="Protected",
-        owner=req.owner,
+        owner=canonical_owner,
         regulatory_scope=req.regulatory_scope or [],
         hcl_content=req.hcl_content
     )
