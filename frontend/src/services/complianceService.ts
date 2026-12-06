@@ -4,13 +4,18 @@ import type { ComplianceResult } from '../types'
 export const complianceService = {
 
   async evaluateCompliance(projectId: string, hclCode?: string) {
-    const response = await request<any>('/compliance/evaluate', {
-      method: 'POST',
-      body: JSON.stringify({
-        project_id: projectId,
-        hcl_code: hclCode,
-      }),
-    })
+    const response = await request<any>(
+      '/compliance/evaluate',
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          project_id: projectId,
+          hcl_code: hclCode,
+        }),
+      },
+      false,
+      120000
+    )
     if (response.data) {
       return response.data
     }

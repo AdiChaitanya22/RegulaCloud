@@ -41,14 +41,19 @@ export const aiService = {
       content: h.text,
     }))
 
-    const res = await request<AIChatResponsePayload>('/ai/chat', {
-      method: 'POST',
-      body: JSON.stringify({
-        project_id: projectId,
-        message,
-        conversation_history: formattedHistory,
-      }),
-    })
+    const res = await request<AIChatResponsePayload>(
+      '/ai/chat',
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          project_id: projectId,
+          message,
+          conversation_history: formattedHistory,
+        }),
+      },
+      false,
+      30000
+    )
 
     if (res.data) {
       return res.data

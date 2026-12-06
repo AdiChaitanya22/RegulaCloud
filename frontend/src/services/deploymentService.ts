@@ -13,10 +13,15 @@ export const deploymentService = {
   },
 
   async createDeploymentPlan(plan: Partial<Deployment>): Promise<Deployment> {
-    const response = await request<Deployment>('/deployments/plan', {
-      method: 'POST',
-      body: JSON.stringify(plan),
-    })
+    const response = await request<Deployment>(
+      '/deployments/plan',
+      {
+        method: 'POST',
+        body: JSON.stringify(plan),
+      },
+      false,
+      120000
+    )
     return response.data as Deployment
   },
 

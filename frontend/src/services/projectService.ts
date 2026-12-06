@@ -67,10 +67,15 @@ export const projectService = {
   },
 
   async applyRemediations(id: string, actionIds: string[]): Promise<{ success: boolean; hcl_code?: string; applied_actions?: string[]; skipped_actions?: string[]; message?: string }> {
-    const response = await request<{ hcl_code: string; applied_actions: string[]; skipped_actions: string[]; message: string }>(`/projects/${id}/remediate`, {
-      method: 'POST',
-      body: JSON.stringify({ action_ids: actionIds }),
-    })
+    const response = await request<{ hcl_code: string; applied_actions: string[]; skipped_actions: string[]; message: string }>(
+      `/projects/${id}/remediate`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ action_ids: actionIds }),
+      },
+      false,
+      120000
+    )
     
     if (response.data) {
       return { success: true, ...response.data }
