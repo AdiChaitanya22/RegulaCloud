@@ -42,3 +42,4 @@ class ComplianceEvaluationResponse(BaseModel):
     evaluations: List[RequirementEvaluationResponse]
     opa_violations: List[Dict[str, Any]]
     sonar_findings: List[Dict[str, Any]]
+    application_verification_source: Optional[str] = "UNAVAILABLE"

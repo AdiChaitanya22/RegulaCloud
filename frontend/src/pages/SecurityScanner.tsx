@@ -78,16 +78,16 @@ export function SecurityScannerPage() {
   }
 
   const getSourceBadge = (source?: string) => {
-    if (source === 'SONARQUBE_LIVE_SERVER') {
+    if (source === 'SONARQUBE' || source === 'SONARQUBE_LIVE_SERVER') {
       return (
         <span className="inline-flex items-center rounded-md border border-cyan-500/20 bg-cyan-500/10 px-2 py-0.5 text-[10px] font-semibold text-cyan-400">
-          SonarQube Server
+          External SonarQube
         </span>
       )
     }
     return (
       <span className="inline-flex items-center rounded-md border border-slate-700 bg-slate-800/60 px-2 py-0.5 text-[10px] font-semibold text-slate-300">
-        Local Static Scanner
+        Local Static Pattern Scanner
       </span>
     )
   }
@@ -335,9 +335,9 @@ export function SecurityScannerPage() {
                     <div className="flex justify-between">
                       <span className="text-slate-500">Scanner Engine</span>
                       <span className="font-semibold text-slate-300">
-                        {selectedFinding.verification_source === 'SONARQUBE_LIVE_SERVER'
-                          ? 'SonarQube Server (Live REST API)'
-                          : 'Local Static Pattern Scanner (Regex-Based SAST)'}
+                        {selectedFinding.verification_source === 'SONARQUBE' || selectedFinding.verification_source === 'SONARQUBE_LIVE_SERVER'
+                          ? 'External SonarQube Server (REST API)'
+                          : 'Local Static Application-Security Scanner (Deterministic Pattern Scan)'}
                       </span>
                     </div>
                   </div>

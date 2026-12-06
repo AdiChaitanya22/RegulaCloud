@@ -131,7 +131,7 @@ export function CompliancePage() {
         <Card className="p-5 border border-[#1C2633] bg-[#0B0F14]">
           <span className="text-xs text-slate-400">Passed Controls</span>
           <div className="mt-2 text-3xl font-bold text-white tracking-tight">{summary?.passed ?? 42}</div>
-          <span className="text-[11px] text-slate-500">Satisfies OPA & Sonar Evidence</span>
+          <span className="text-[11px] text-slate-500">Satisfies OPA & Application Security Evidence</span>
         </Card>
         <Card className="p-5 border border-[#1C2633] bg-[#0B0F14]">
           <span className="text-xs text-slate-400">Failed / Blocked Controls</span>
@@ -274,7 +274,7 @@ export function CompliancePage() {
                               ? 'bg-blue-500/10 border border-blue-500/20 text-blue-400'
                               : 'bg-orange-500/10 border border-orange-500/20 text-orange-400'
                           }`}>
-                            {ctrl.verification_source.includes('OPA') ? 'REAL OPA REGO' : 'REAL SONARQUBE'}
+                            {ctrl.verification_source.includes('OPA') ? 'REAL OPA REGO' : 'APP SECURITY SCANNER'}
                           </span>
                           <span className="text-[9px] text-slate-500 font-mono">Status: PASS</span>
                         </div>

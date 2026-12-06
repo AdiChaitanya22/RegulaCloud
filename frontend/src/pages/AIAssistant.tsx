@@ -38,7 +38,7 @@ export function AIAssistantPage() {
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
       sender: 'ai',
-      text: 'Welcome to the RegulaCloud Regulatory AI Copilot.\n\nI provide explainable, grounded analysis of your statutory cloud compliance status under DPDPA 2023 and CERT-In 2022. I can explain why deployments are blocked, inspect empirical OPA/Sonar evidence, and provide Q-learning remediation roadmaps.',
+      text: 'Welcome to the RegulaCloud Regulatory AI Copilot.\n\nI provide explainable, grounded analysis of your statutory cloud compliance status under DPDPA 2023 and CERT-In 2022. I can explain why deployments are blocked, inspect OPA and application security evidence, and provide Q-learning remediation roadmaps.',
       provider: 'REGULATORY_KNOWLEDGE_BASE (Grounded Mode)',
       disclaimer: 'RegulaCloud provides technical compliance verification and explanation. It does not provide legal advice or legal certification.'
     }
@@ -119,7 +119,7 @@ export function AIAssistantPage() {
               Authoritative Gating & Legal Disclaimer
             </h4>
             <p className="mt-1 text-xs text-slate-300 leading-relaxed">
-              The AI Copilot is strictly an explanatory tool grounded in real OPA/Sonar evidence. It has <strong className="text-white">NO</strong> authority to approve deployments or alter compliance outcomes. The deterministic compliance engine remains the sole authority.
+              The AI Copilot is strictly an explanatory tool grounded in OPA and application security evidence. It has <strong className="text-white">NO</strong> authority to approve deployments or alter compliance outcomes. The deterministic compliance engine remains the sole authority.
             </p>
           </div>
         </div>

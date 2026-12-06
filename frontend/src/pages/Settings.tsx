@@ -69,9 +69,9 @@ export function SettingsPage() {
             <div className="flex items-center justify-between p-3 border border-[#1C2633] bg-[#111720]/50 rounded-2xl">
               <div>
                 <div className="font-semibold text-white">Code Security Scanner</div>
-                <div className="text-[11px] text-slate-400 mt-0.5">SAST static analysis pipeline</div>
+                <div className="text-[11px] text-slate-400 mt-0.5">Deterministic local static pattern scanner & optional external SonarQube REST</div>
               </div>
-              <span className="font-mono text-slate-200 font-semibold">SonarQube REST / Local Static</span>
+              <span className="font-mono text-slate-200 font-semibold">Local Static Pattern / Optional SonarQube</span>
             </div>
           </div>
         </Card>

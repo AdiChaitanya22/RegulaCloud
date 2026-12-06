@@ -108,11 +108,20 @@ class ComplianceEngine:
 
         opa_violations = OPAPolicyEvaluator.evaluate_terraform_plan(tfplan_json)
 
-        # Evidence B: SonarQube Code Security Evidence
+        # Evidence B: Application Security Evidence (External SonarQube or Local Static Pattern Scanner)
         sonar_client = SonarQubeClient()
         sonar_findings = sonar_client.fetch_project_findings(
             sonar_project_key or project.id, 
             application_source_path=project.application_source_path
+        )
+        app_verification_source = getattr(
+            sonar_client,
+            "last_verification_source",
+            "UNAVAILABLE" if sonar_findings is None else "LOCAL_STATIC_FALLBACK",
+        )
+        app_unavailable_reason = getattr(sonar_client, "last_unavailable_reason", "") or (
+            "Application security evidence is unavailable because no application source artifact was provided "
+            "and no external verification result is available."
         )
 
         # 3. Deterministic Evaluation of All Requirements
@@ -222,7 +231,7 @@ class ComplianceEngine:
                 elif control.verification_source == "SONARQUBE":
                     if sonar_findings is None:
                         req_status = "UNKNOWN"
-                        reasons.append("SonarQube verification service is unavailable. Empirical application security evidence could not be verified.")
+                        reasons.append(app_unavailable_reason)
                     else:
                         # Check for Critical/Blocker vulnerabilities and statutory CWE flaws (SQLi, XSS, Weak Crypto)
                         critical_sonar = [
@@ -232,15 +241,23 @@ class ComplianceEngine:
                         if critical_sonar:
                             req_status = "FAIL"
                             for cs in critical_sonar:
+                                finding_source = cs.get("verification_source", app_verification_source)
                                 req_findings.append({
-                                    "source": "SONARQUBE",
+                                    "source": finding_source,
                                     "control_id": control.id,
                                     "file": cs.get("file"),
                                     "line": cs.get("line"),
                                     "rule": cs.get("rule"),
-                                    "title": cs.get("title")
+                                    "title": cs.get("title"),
+                                    "cwe": cs.get("cwe"),
+                                    "verification_source": finding_source,
                                 })
-                                reasons.append(f"SonarQube finding: {cs.get('title')} at {cs.get('file')}:{cs.get('line')}")
+                                source_label = (
+                                    "External SonarQube finding"
+                                    if finding_source == "SONARQUBE"
+                                    else "Local static pattern scanner finding"
+                                )
+                                reasons.append(f"{source_label}: {cs.get('title')} at {cs.get('file')}:{cs.get('line')}")
 
             if req_status == "FAIL":
                 failed_count += 1
@@ -323,6 +340,7 @@ class ComplianceEngine:
             "terraform_diagnostics": terraform_diagnostics,
             "opa_violations": opa_violations,
             "sonar_findings": sonar_findings or [],
+            "application_verification_source": app_verification_source,
             "timestamp": datetime.now(timezone.utc).isoformat()
         }
         if native_plan_json is not None:
@@ -375,5 +393,6 @@ class ComplianceEngine:
             "evidence_hash": evidence_hash,
             "evaluations": req_evaluations,
             "opa_violations": opa_violations,
-            "sonar_findings": sonar_findings or []
+            "sonar_findings": sonar_findings or [],
+            "application_verification_source": app_verification_source,
         }

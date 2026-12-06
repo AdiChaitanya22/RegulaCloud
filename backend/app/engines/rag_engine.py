@@ -100,7 +100,7 @@ class RAGContext:
 [ACTIVE OPA REGO POLICY VIOLATIONS]
 {opa_summary}
 
-[ACTIVE SONARQUBE APPLICATION SECURITY FINDINGS]
+[ACTIVE APPLICATION SECURITY FINDINGS]
 {sonar_summary}
 
 [RECOMMENDED Q-LEARNING REMEDIATION ROADMAP]
@@ -168,7 +168,7 @@ class RAGEngine:
                                 "control_id": f.get("control_id"),
                                 "reason": f.get("explanation")
                             })
-                        elif f.get("source") == "SONARQUBE":
+                        elif f.get("source") in ("SONARQUBE", "LOCAL_STATIC_FALLBACK", "SONARQUBE_LIVE_SERVER"):
                             sonar_findings.append(f)
                             failed_controls.append({
                                 "requirement_id": er.requirement_id,

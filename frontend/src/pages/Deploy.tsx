@@ -250,6 +250,11 @@ export function DeployPage() {
   const isPassed = Boolean(evalResult && evalResult.deployment_allowed)
   const opaCount = evalResult?.opa_violations?.length ?? 0
   const sonarFindings = evalResult?.sonar_findings ?? []
+  const appVerificationSource =
+    evalResult?.application_verification_source ??
+    (sonarFindings[0]?.verification_source === 'SONARQUBE' || sonarFindings[0]?.verification_source === 'SONARQUBE_LIVE_SERVER'
+      ? 'SONARQUBE'
+      : 'UNAVAILABLE')
   const techFindingsCount = opaCount + sonarFindings.length
   const failedEvaluations = (evalResult?.evaluations ?? []).filter(
     (e: any) => e.status === 'FAIL' || e.status === 'UNKNOWN'
@@ -257,6 +262,16 @@ export function DeployPage() {
   const applicableEvaluations = (evalResult?.evaluations ?? []).filter(
     (e: any) => e.status !== 'NOT_APPLICABLE'
   )
+  const appSecuritySummaryText =
+    appVerificationSource === 'SONARQUBE'
+      ? sonarFindings.length === 0
+        ? 'External SonarQube verification reported 0 open security findings (PASS).'
+        : `External SonarQube verification reported ${sonarFindings.length} open security findings (${sonarFindings.map((f: any) => f.cwe || f.severity).join(', ')}).`
+      : appVerificationSource === 'LOCAL_STATIC_FALLBACK'
+        ? sonarFindings.length === 0
+          ? 'Application Security: Local static analysis found 0 critical SQLi/XSS findings (PASS).'
+          : `Local static pattern scanner detected ${sonarFindings.length} application security findings (${sonarFindings.map((f: any) => `${f.cwe || f.severity}${f.file ? ` in ${f.file}` : ''}`).join(', ')}).`
+        : 'Application security evidence unavailable.'
 
   if (!activeProject) {
     return (
@@ -276,7 +291,7 @@ export function DeployPage() {
           <div className="flex items-center gap-2">
             <span className="text-xs uppercase tracking-widest font-bold text-primary">Deployment Gating & Cloud Rollout</span>
             <span className="rounded-md bg-blue-500/15 border border-blue-500/30 px-2 py-0.5 text-[10px] font-bold text-blue-400">
-              REAL OPA REGO & SONAR GATE
+              OPA & APPLICATION SECURITY GATE
             </span>
           </div>
           <h1 className="text-3xl font-semibold tracking-[-0.04em] text-white">Controlled Terraform Deployment</h1>
@@ -307,15 +322,21 @@ export function DeployPage() {
             label: hasHcl ? 'HCL Synthesized' : isLoadingHcl ? 'Loading HCL...' : 'No Infrastructure Source',
           },
           {
-            name: '2. OPA & Code Gate',
-            status: !hasEval ? 'disabled' : techFindingsCount > 0 ? 'failed' : 'complete',
+            name: '2. OPA & App Security Gate',
+            status: !hasEval
+              ? 'disabled'
+              : techFindingsCount > 0 || appVerificationSource === 'UNAVAILABLE'
+                ? 'failed'
+                : 'complete',
             label: !hasEval
               ? isEvaluating
                 ? 'Evaluating...'
                 : 'Not Evaluated'
               : techFindingsCount > 0
                 ? `${techFindingsCount} Technical Findings`
-                : '0 Violations',
+                : appVerificationSource === 'UNAVAILABLE'
+                  ? 'Application Evidence Unavailable'
+                  : '0 Violations',
           },
           {
             name: '3. Compliance Gate',
@@ -452,7 +473,7 @@ export function DeployPage() {
               </h3>
               <p className="text-xs text-slate-400">
                 {isLoadingHcl || isEvaluating
-                  ? 'Fetching project Terraform blueprint and verifying OPA & SonarQube guardrails.'
+                  ? 'Fetching project Terraform blueprint and verifying OPA & application security guardrails.'
                   : 'No Terraform infrastructure source is available for this project.'}
               </p>
             </div>
@@ -503,18 +524,22 @@ export function DeployPage() {
 
         {/* Right Column: Q-Learning RL Remediation & Findings Panel */}
         <div className="lg:col-span-6 space-y-4">
-          {/* Active SonarQube Code Security Findings if present */}
+          {/* Active Application Security Findings if present */}
           {sonarFindings.length > 0 && (
             <Card className="p-5 border border-rose-500/30 bg-[#0B0F14] space-y-3">
               <div className="flex items-center justify-between border-b border-[#1C2633] pb-3">
                 <div className="flex items-center gap-2">
                   <ShieldAlert size={18} className="text-rose-400" />
                   <div>
-                    <h3 className="text-sm font-bold text-white">SonarQube Application Security Flaws</h3>
-                    <p className="text-[10px] text-slate-400">Mandatory requirement: DPDP Rules 2025 (DPDPR-2025-R8.3)</p>
+                    <h3 className="text-sm font-bold text-white">Application Security Findings</h3>
+                    <p className="text-[10px] text-slate-400">
+                      {appVerificationSource === 'SONARQUBE'
+                        ? 'External SonarQube Verification • DPDP Rules 2025 (DPDPR-2025-R8.3)'
+                        : 'Local Static Pattern Scanner • DPDP Rules 2025 (DPDPR-2025-R8.3)'}
+                    </p>
                   </div>
                 </div>
-                <Badge variant="error">{sonarFindings.length} Code Flaws Detected</Badge>
+                <Badge variant="error">{sonarFindings.length} Code Findings</Badge>
               </div>
 
               <div className="space-y-2.5">
@@ -599,6 +624,13 @@ export function DeployPage() {
                 <div className="rounded-xl border border-[#1C2633] bg-[#111720] p-3.5 space-y-1 font-mono">
                   <div className="text-slate-400">Evidence SHA-256 Hash:</div>
                   <div className="text-primary font-bold break-all">{evalResult?.evidence_hash}</div>
+                </div>
+
+                <div className="rounded-xl border border-[#1C2633] bg-[#111720] p-3.5 space-y-1">
+                  <div className="font-semibold text-white">Application Security Verification ({appVerificationSource}):</div>
+                  <div className={sonarFindings.length === 0 && appVerificationSource !== 'UNAVAILABLE' ? 'text-emerald-400' : 'text-rose-400'}>
+                    {appSecuritySummaryText}
+                  </div>
                 </div>
 
                 <div className="rounded-xl border border-[#1C2633] bg-[#111720] p-3.5 space-y-2">

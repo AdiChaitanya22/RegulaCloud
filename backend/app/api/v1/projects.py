@@ -223,6 +223,8 @@ async def upload_application(
         raise HTTPException(status_code=400, detail="Only .zip files are supported for application source.")
 
     project_dir = os.path.join(UPLOAD_BASE_DIR, project_id, "application")
+    if os.path.exists(project_dir):
+        shutil.rmtree(project_dir)
     os.makedirs(project_dir, exist_ok=True)
     
     file_path = os.path.join(project_dir, filename)

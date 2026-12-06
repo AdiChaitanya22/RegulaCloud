@@ -388,6 +388,6 @@ def test_deploy_tsx_removes_hardcoded_cwe89_and_uses_technical_findings_stage2()
     assert "PatientRecordController.java" not in src
     assert "CWE-89" not in src
     assert "techFindingsCount = opaCount + sonarFindings.length" in src
-    assert "techFindingsCount > 0 ? 'failed' : 'complete'" in src
+    assert "techFindingsCount > 0 || appVerificationSource === 'UNAVAILABLE'" in src
     assert "techFindingsCount > 0\n                ? `${techFindingsCount} Technical Findings`" in src
     assert "applicableEvaluations.map" in src

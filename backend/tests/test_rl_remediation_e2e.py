@@ -165,7 +165,8 @@ def test_remediation_transition_fail_to_pass(db):
     eval_good = ComplianceEngine.evaluate_compliance(
         db=db,
         project_id="proj-ayushman-portal",
-        hcl_code=good_hcl
+        hcl_code=good_hcl,
+        sonar_project_key="clean-build"
     )
     assert eval_good["overall_status"] == "PASS"
     assert eval_good["deployment_allowed"] is True

@@ -25,7 +25,7 @@ const requiredStages = [
   { key: 'GENERATING', name: 'Terraform Synthesis', desc: 'Generating plan structure files.' },
   { key: 'VALIDATING', name: 'Syntax Validation', desc: 'Running tf lint and validation checks.' },
   { key: 'POLICY_CHECK', name: 'OPA Policy Evaluation', desc: 'Evaluating mapped statutory OPA compliance controls.' },
-  { key: 'SECURITY_SCAN', name: 'Application Security Scan', desc: 'SonarQube & static code security vulnerability inspection.' },
+  { key: 'SECURITY_SCAN', name: 'Application Security Scan', desc: 'Deterministic local application-security pattern scan & optional external REST verification.' },
   { key: 'AWAITING_APPROVAL', name: 'Awaiting Approval', desc: 'Pending Security Lead manual verification.' },
   { key: 'DEPLOYING', name: 'Cloud Rollout', desc: 'Provisioning active network nodes.' },
   { key: 'SUCCESS', name: 'Deployment Success', desc: 'All assets active and verified compliant.' },
